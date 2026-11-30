@@ -10,91 +10,91 @@ import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
 import { ContactsTabs } from "@/components/contacts-tabs";
 import { SearchBox } from "@/components/search-box";
 import { Pager } from "@/components/pager";
-import { ContactBoard } from "@/components/contact-board";
-import { staleness } from "@/lib/staleness";
 import { ConfirmButton, EditContactButton, NewContactButton } from "@/components/forms";
-import { cleanSearch } from "@/lib/search";
-import { normalizePhone } from "@/lib/phone";
-import { formatDate } from "@/lib/format";
+import { ContactActions } from "@/components/contact-actions";
+import { fetchAll, searchRows } from "@/lib/search";
+import { formatDate, romeDayKey } from "@/lib/format";
+import { relativeDay } from "@/lib/leads";
+import { sourceLabel } from "@/lib/sources";
 import { t } from "@/lib/i18n/it";
 
 export const metadata = { title: t.contacts.title };
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 50;
 
-export default async function ContactsPage({ searchParams }: { searchParams: Promise<{ q?: string; kind?: string; page?: string; view?: string }> }) {
+export default async function ContactsPage({ searchParams }: { searchParams: Promise<{ q?: string; tag?: string; page?: string }> }) {
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
-  const q = cleanSearch(sp.q);
-  const board = sp.view === "board";
+  const q = sp.q?.trim() ?? "";
   const supabase = await createClient();
   const canArchive = can((await getProfile()).role, "contacts.archive");
+  const { data: tags } = await supabase.from("tags").select("id,name").order("name");
+  const tag = tags?.find((x) => x.id === sp.tag);
 
-  let query = supabase
-    .from("contacts")
-    .select("*,contact_tags(tags(id,name)),company_contacts(companies(id,name))", { count: "exact" })
-    .is("archived_at", null)
-    .order("created_at", { ascending: false });
-  query = board ? query.limit(500) : query.range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+  const list = () => {
+    let query = supabase
+      .from("contacts")
+      .select(`*,contact_tags(tags(id,name)),company_contacts(companies(id,name))${tag ? ",filter:contact_tags!inner(tag_id)" : ""}`, { count: "exact" })
+      .is("archived_at", null)
+      .order("created_at", { ascending: false })
+      .order("id");
+    if (tag) query = query.eq("filter.tag_id", tag.id);
+    return query;
+  };
+  type Row = Contact & { contact_tags: { tags: { id: string; name: string } | null }[]; company_contacts: { companies: { id: string; name: string } | null }[] };
+  const from = (page - 1) * PAGE_SIZE;
+  let data: Row[], count: number;
   if (q) {
-    const digits = normalizePhone(q);
-    const parts = [`display_name.ilike.%${q}%`, `email.ilike.%${q}%`];
-    if (digits && digits.length >= 3) parts.push(`phone_norm.ilike.%${digits}%`);
-    query = query.or(parts.join(","));
+    const found = searchRows(await fetchAll((a, b) => list().range(a, b).returns<Row[]>()), q, (c) => ({
+      names: [c.display_name, ...c.company_contacts.map((x) => x.companies?.name)],
+      other: [c.email], phones: [c.phone],
+    }));
+    data = found.slice(from, from + PAGE_SIZE);
+    count = found.length;
+  } else {
+    const r = await list().range(from, from + PAGE_SIZE - 1).returns<Row[]>();
+    data = r.data ?? []; count = r.count ?? 0;
   }
-  if (sp.kind && sp.kind in t.kinds) query = query.eq("kind", sp.kind);
-  const { data, count } = await query;
+  const today = romeDayKey(new Date());
+  const pill = (on: boolean) => `rounded-full border px-3 py-1 ${on ? "border-foreground bg-foreground text-background" : "border-border text-muted hover:text-foreground"}`;
+  const href = (tagId?: string) => `/contacts?${new URLSearchParams({ ...(q ? { q } : {}), ...(tagId ? { tag: tagId } : {}) })}`;
 
   return (
     <>
       <PageHeader title={t.contacts.title} actions={<NewContactButton />} />
       <ContactsTabs active="people" />
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <SearchBox action="/contacts" q={sp.q} kind={sp.kind} withKind view={board ? "board" : undefined} />
-        <div className="mb-4 flex gap-1 text-sm">
-          {([["list", t.contacts.list], ["board", t.contacts.board]] as const).map(([v, label]) => (
-            <Link key={v} href={`/contacts?${new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.kind ? { kind: sp.kind } : {}), ...(v === "board" ? { view: "board" } : {}) })}`}
-              className={`rounded-control px-3 py-1.5 ${(v === "board") === board ? "bg-foreground text-white" : "text-muted hover:text-foreground"}`}>{label}</Link>
-          ))}
+      <SearchBox action="/contacts" q={sp.q} />
+      {!!tags?.length && (
+        <div className="mb-4 flex flex-wrap gap-1.5 text-[13px]">
+          <Link href={href()} className={pill(!tag)}>{t.common.all}</Link>
+          {tags.map((x) => <Link key={x.id} href={href(x.id)} className={pill(tag?.id === x.id)}>{x.name}</Link>)}
         </div>
-      </div>
-      {board ? (
-        data?.length ? <ContactBoard initial={data.map((c) => ({ id: c.id, name: c.display_name ?? t.contacts.noName, sub: c.email ?? c.phone, lifecycle: c.lifecycle, stale: c.lifecycle === "inactive" ? null : staleness(c.last_contact_at) }))} />
-          : <Card><EmptyState title={t.contacts.empty} hint={q ? undefined : t.contacts.emptyHint} /></Card>
-      ) : (
+      )}
       <Card>
-        {data?.length ? (
+        {data.length ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border text-[13px] text-muted">
-                <tr>
-                  <th className="px-4 py-2.5 font-medium">{t.contacts.title}</th>
-                  <th className="px-4 py-2.5 font-medium">{t.contacts.phone}</th>
-                  <th className="px-4 py-2.5 font-medium">{t.contacts.kind}</th>
-                  <th className="px-4 py-2.5 font-medium">{t.contacts.tags}</th>
-                  <th className="px-4 py-2.5 font-medium">{t.contacts.created}</th>
-                  <th className="w-12" />
-                </tr>
+                <tr>{["Cliente", "Contatta", "Origine", "Ultimo contatto"].map((h) => <th key={h} className="px-4 py-2.5 font-medium">{h}</th>)}<th className="w-12" /></tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {data.map((c) => {
-                  const tags = (c.contact_tags as unknown as { tags: { id: string; name: string } | null }[]).flatMap((x) => (x.tags ? [x.tags] : []));
-                  const companies = (c.company_contacts as unknown as { companies: { id: string; name: string } | null }[]).flatMap((x) => (x.companies ? [x.companies] : []));
+                  const own = c.contact_tags.flatMap((x) => (x.tags ? [x.tags] : []));
+                  const companies = c.company_contacts.flatMap((x) => (x.companies ? [x.companies] : []));
                   return (
                     <ClickRow key={c.id} href={`/contacts/${c.id}`}>
-                      <td className="px-4 py-3">
-                        <Link href={`/contacts/${c.id}`} className="font-medium hover:underline">{c.display_name}</Link>
+                      <td className="px-4 py-2.5">
+                        <span className="flex flex-wrap items-center gap-1.5"><Link href={`/contacts/${c.id}`} className="font-medium hover:underline">{c.display_name}</Link>{own.map((g) => <Badge key={g.id} tone="brand">{g.name}</Badge>)}</span>
                         <div className="text-xs text-muted">
                           {companies.map((co, i) => <span key={co.id}>{i > 0 && ", "}<Link href={`/companies/${co.id}`} className="hover:underline">{co.name}</Link></span>)}
-                          {companies.length > 0 && c.email && " · "}{c.email}
+                          {companies.length > 0 && (c.phone || c.email) && " · "}{[c.phone, c.email].filter(Boolean).join(" · ")}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-muted">{c.phone ?? "—"}</td>
-                      <td className="px-4 py-3"><Badge>{t.kinds[c.kind as keyof typeof t.kinds]}</Badge></td>
-                      <td className="px-4 py-3"><div className="flex flex-wrap gap-1">{tags.map((g) => <Badge key={g.id} tone="brand">{g.name}</Badge>)}</div></td>
-                      <td className="px-4 py-3 text-muted">{formatDate(c.created_at)}</td>
+                      <td className="px-4 py-2.5"><ContactActions phone={c.phone} email={c.email} compact /></td>
+                      <td className="px-4 py-2.5 text-muted">{sourceLabel(c.source)}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-muted" title={formatDate(c.last_contact_at)}>{relativeDay(romeDayKey(c.last_contact_at), today)}</td>
                       <td className="px-2 py-2 text-right">
                         <ActionMenu size="sm">
-                          <EditContactButton menu contact={c as unknown as Contact} />
+                          <EditContactButton menu contact={c} />
                           {canArchive && <ConfirmButton menu label={t.common.archive} title={t.contacts.archiveTitle} body={t.contacts.archiveBody} action={archiveContact.bind(null, c.id)} />}
                         </ActionMenu>
                       </td>
@@ -104,10 +104,9 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
               </tbody>
             </table>
           </div>
-        ) : <EmptyState title={t.contacts.empty} hint={q ? undefined : t.contacts.emptyHint} />}
-        <Pager base="/contacts" page={page} pageSize={PAGE_SIZE} total={count ?? 0} params={{ q: sp.q, kind: sp.kind }} />
+        ) : <EmptyState title={t.contacts.empty} hint={q || tag ? undefined : t.contacts.emptyHint} />}
+        <Pager base="/contacts" page={page} pageSize={PAGE_SIZE} total={count} params={{ q: sp.q, tag: sp.tag }} />
       </Card>
-      )}
     </>
   );
 }

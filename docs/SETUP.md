@@ -7,6 +7,14 @@
 4. Authentication → URL Configuration: Site URL e Redirect URL = URL dell'app + `/set-password`.
 5. Project Settings → API: copia URL, publishable key e service-role key.
 
+## Aggiornamento del 29/11/2026 (obbligatorio)
+In Supabase → SQL Editor esegui `supabase/migrations/20261129000020_lean_crm.sql` **prima** di usare la nuova versione. Aggiunge solo colonne, categorie di spesa e la tabella delle email inviate; le spese pubblicitarie registrate a parte vengono copiate tra le spese.
+
+Poi esegui `supabase/migrations/20261130000021_lead_updates.sql`: permette di eliminare gli aggiornamenti automatici e dà ai lead Meta già arrivati la data di compilazione del modulo.
+
+## Email di marketing (facoltativo)
+Con un account [Resend](https://resend.com) e un dominio verificato, imposta `RESEND_API_KEY`, `MARKETING_FROM` (es. `TechnoSim25 <info@dominio.it>`), `NEXT_PUBLIC_SITE_URL` (indirizzo pubblico, serve al link di disiscrizione) e `SUPABASE_SERVICE_ROLE_KEY`. Facoltativo `UNSUBSCRIBE_SECRET`. Senza configurazione la pagina Marketing prepara destinatari e testo da copiare nel proprio programma di posta.
+
 ## 2. Variabili d'ambiente (Vercel → Settings → Environment Variables)
 | Variabile | Note |
 |---|---|

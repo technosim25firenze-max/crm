@@ -32,6 +32,17 @@ export const DEFAULT_VAT_RATE = 22;
 /** IVA calcolata su un netto, in centesimi. */
 export const autoVatCents = (netCents: number, ratePercent = DEFAULT_VAT_RATE) => Math.round((netCents * ratePercent) / 100);
 
+/**
+ * Valore di un lead: l'IVA proposta è il 22% secco dell'importo scritto (1.000 → 220), senza scorporo né aggiunte.
+ * Quella salvata è "automatica" se coincide (±1 cent) con questa regola o con il vecchio scorporo: al cambio del valore si ricalcola.
+ * Se invece è stata scritta a mano resta, entro il limite del valore.
+ */
+export function leadVat(gross: number, previous?: { gross: number | null; vat: number }): number {
+  if (!previous || previous.gross == null) return autoVatCents(gross);
+  const automatic = [autoVatCents(previous.gross), vatSplit(previous.gross, DEFAULT_VAT_RATE).vat].some((v) => Math.abs(previous.vat - v) <= 1);
+  return automatic ? autoVatCents(gross) : Math.min(previous.vat, gross);
+}
+
 /** Centesimi → testo per un campo ("1234,50"); stringa vuota se assente. */
 export const centsToField = (c: number | null | undefined) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
 

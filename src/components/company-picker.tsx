@@ -44,7 +44,7 @@ export function CompanyPicker({ initial, allowCreate = true, required = false, n
   }
   if (creating) {
     return (
-      <div className="space-y-1.5 rounded-control border border-border bg-background p-3">
+      <div className="space-y-1.5 rounded-control border border-border bg-subtle p-3">
         <div className="flex items-center justify-between"><p className="text-[13px] font-medium">{t.contacts.newCompany}</p>
           <button type="button" onClick={() => setCreating(false)} className="text-xs text-muted hover:text-foreground">{t.contacts.searchExistingCompany}</button></div>
         <Input name="new_company_name" placeholder={t.company.name} aria-label={t.company.name} autoFocus required={required} />
@@ -56,10 +56,10 @@ export function CompanyPicker({ initial, allowCreate = true, required = false, n
     <div ref={box} className="relative">
       <Input value={q} onChange={(e) => { setQ(e.target.value); setSearched(false); }} onFocus={() => setOpen(true)} placeholder={t.company.searchPicker} autoComplete="off" aria-label={t.contacts.company} />
       {open && (hits.length > 0 || searched) && (
-        <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-control border border-border bg-surface shadow-pop">
+        <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-control border border-border bg-popover shadow-pop">
           {hits.map((h) => (
             <li key={h.id}>
-              <button type="button" onClick={() => { setSelected({ id: h.id, name: h.name }); setQ(""); setOpen(false); }} className="block w-full px-3 py-2 text-left text-sm hover:bg-background">
+              <button type="button" onClick={() => { setSelected({ id: h.id, name: h.name }); setQ(""); setOpen(false); }} className="block w-full px-3 py-2 text-left text-sm hover:bg-hover">
                 <span className="font-medium">{h.name}</span>{h.sub && <span className="block text-xs text-muted">{h.sub}</span>}
               </button>
             </li>
@@ -67,7 +67,7 @@ export function CompanyPicker({ initial, allowCreate = true, required = false, n
           {searched && hits.length === 0 && <li className="px-3 py-2 text-sm text-muted">{t.company.noResults}</li>}
           {allowCreate && (
             <li className="border-t border-border">
-              <button type="button" onClick={() => { setCreating(true); setOpen(false); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium hover:bg-background"><Plus size={14} />{t.contacts.newCompany}</button>
+              <button type="button" onClick={() => { setCreating(true); setOpen(false); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium hover:bg-hover"><Plus size={14} />{t.contacts.newCompany}</button>
             </li>
           )}
         </ul>

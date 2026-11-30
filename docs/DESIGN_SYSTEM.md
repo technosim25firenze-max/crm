@@ -8,14 +8,15 @@ Come applichiamo in questa app i principi di [`DESIGN.md`](./DESIGN.md) (obietti
 - **Shell** dell'app: `src/components/sidebar.tsx`, `src/components/topbar.tsx`, `src/app/(app)/layout.tsx`.
 
 ## Regole
-1. **Tipografia**: Inter (`next/font`), titoli con tracking negativo e `text-wrap: balance`, numeri con `tabular-nums`. Gerarchia netta: titolo pagina 24px, sezioni 14–16px, testo 14px, etichette 13px.
-2. **Spazio**: aria generosa (padding pagina 32–40px, card con `p-5`), allineamenti coerenti, righe di testo brevi (`max-w-prose`).
-3. **Colore**: neutri + un solo accento. Rosso `#e01f25` solo per azione principale, stato attivo ed errori; verde per esiti positivi. Niente altri colori decorativi.
-4. **Dettagli**: bordi sottili `border-border`, raggi coerenti (controlli 10px, card 16px, modali 20px), ombre soffici.
-5. **Movimento**: sobrio e uniforme. Ingresso pagina `rise-in`, transizioni 150–220ms, pressione dei pulsanti `active:scale-[0.98]`, modali con fade/pop. Nessuna libreria di animazione: solo CSS. `prefers-reduced-motion` disattiva tutto. Test: senza animazioni la pagina deve restare ottima.
-6. **Icone**: solo Lucide (`lucide-react`).
-7. **Mobile** curato quanto desktop; layout stabili (niente salti al caricamento).
-8. **Testi**: brevi e specifici, sempre in italiano da `src/lib/i18n/it.ts`.
+1. **Tema**: chiaro "vetro". Sfondo grigio argento con riflessi fermi (`body::before`), pannelli con la classe `glass` (già in `Card`). Menu e finestre usano `bg-popover` (opaco); riquadri interni `bg-subtle`; stati al passaggio `bg-hover`. Il logo è bianco: va sempre su `bg-ink`. Il vetro non va sulle schede ripetute (bacheca): rallenta.
+2. **Tipografia**: Inter senza varianti, titoli pagina 28px con tracking negativo, numeri in evidenza grandi e di peso normale con `tabular-nums`.
+3. **Colore**: rosso `brand` per azione principale, stato attivo ed errori; `success`, `warning`, `info`, `violet` solo per dati (numeri, grafici, esiti).
+4. **Numeri e grafici**: `Stat` (`components/stat.tsx`) con variazione e mini andamento; `TrendChart` (`components/charts.tsx`) per l'andamento. Curve morbide con sfumatura.
+5. **Dettagli**: bordi `border-border`, raggi controlli 12px, card 20px, modali 24px.
+6. **Movimento**: breve. Ingresso pagina `rise-in`, numeri che scorrono (`AnimatedNumber`) e si mettono a fuoco (`blur-in`), grafici che si disegnano (`reveal`). Solo CSS, salvo il conteggio dei numeri. `prefers-reduced-motion` disattiva tutto.
+7. **Icone**: solo Lucide (`lucide-react`).
+8. **Mobile** curato quanto desktop; layout stabili.
+9. **Testi**: brevi e specifici, in italiano.
 
 ## Librerie
 In uso: Tailwind 4, Radix Dialog, Lucide. Valutate dal brief ma non adottate (aggiungere solo se serve un caso concreto): Motion (transizioni di layout), GSAP, Lenis (smooth scroll, evitare di default), shadcn/ui, React Bits.

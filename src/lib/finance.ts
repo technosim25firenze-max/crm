@@ -114,3 +114,33 @@ export function opportunityCollectedCents(
   if (!booking) return net(payments);
   return (booking.source === "manual" ? 0 : booking.paid_cents) + net(payments.filter((p) => p.source === "manual"));
 }
+
+export interface PeriodResult { collected: number; vat: number; expenses: number; stripeFees: number; feeDue: number; feePaid: number; result: number }
+
+/**
+ * Conto di un periodo, importi IVA inclusa: risultato = incassato − spese (escluse quelle di compenso, comprese le
+ * commissioni Stripe) − compenso maturato.
+ * Il compenso pagato è mostrato a parte: è lo stesso denaro del maturato, non si sottrae due volte.
+ */
+export function periodResult(
+  payments: { kind: string; amount_cents: number; vat_rate: number; fee_cents: number; stripe_fee_cents?: number | null }[], expenses: { total_cents: number; isFee: boolean }[],
+): PeriodResult {
+  const r = { collected: 0, vat: 0, expenses: 0, stripeFees: 0, feeDue: 0, feePaid: 0, result: 0 };
+  for (const p of payments) {
+    const k = p.kind === "refund" ? -1 : 1;
+    r.collected += k * p.amount_cents;
+    r.vat += k * (p.amount_cents - Math.round(p.amount_cents / (1 + p.vat_rate / 100)));
+    r.feeDue += p.fee_cents;
+    if (p.kind === "payment") r.stripeFees += p.stripe_fee_cents ?? 0;
+  }
+  for (const e of expenses) if (e.isFee) r.feePaid += e.total_cents; else r.expenses += e.total_cents;
+  r.expenses += r.stripeFees;
+  r.result = r.collected - r.expenses - r.feeDue;
+  return r;
+}
+
+/** Ultimi `count` mesi come "YYYY-MM", dal più vecchio, terminando nel mese di `today` (YYYY-MM-DD). */
+export function lastMonths(today: string, count: number): string[] {
+  const [y, m] = today.split("-").map(Number);
+  return Array.from({ length: count }, (_, i) => new Date(Date.UTC(y, m - count + i, 1)).toISOString().slice(0, 7));
+}

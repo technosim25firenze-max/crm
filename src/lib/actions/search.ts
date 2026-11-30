@@ -1,47 +1,36 @@
 "use server";
 import { createClient } from "@/lib/supabase/server";
-import { cleanSearch } from "@/lib/search";
-import { normalizePhone } from "@/lib/phone";
-import { dealTitle, formatDateTime } from "@/lib/format";
+import { foldText } from "@/lib/search";
+import { findBookings, findCompanies, findContacts, findDeals } from "@/lib/search-data";
+import { formatDateTime } from "@/lib/format";
 import { t } from "@/lib/i18n/it";
 
 export type SearchScope = "contacts" | "companies" | "sales" | "bookings";
 export interface SearchHit { id: string; name: string; sub: string; href: string }
 
-/** Elementi della pagina in cui ci si trova: senza testo un elenco iniziale, con testo i risultati filtrati. */
-export async function searchEntities(scope: SearchScope, q: string): Promise<SearchHit[]> {
-  const term = cleanSearch(q);
-  const has = term.length >= 2;
-  const supabase = await createClient();
+const KIND: Record<SearchScope, string> = { contacts: "Contatto", companies: "Azienda", sales: "Lead", bookings: "Prenotazione" };
+const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
 
-  if (scope === "companies") {
-    let query = supabase.from("companies").select("id,name,industry,city").is("archived_at", null).order("name").limit(has ? 20 : 50);
-    if (has) query = query.ilike("name", `%${term}%`);
-    const { data } = await query;
-    return (data ?? []).map((c) => ({ id: c.id, name: c.name, sub: [c.industry, c.city].filter(Boolean).join(" · "), href: `/companies/${c.id}` }));
-  }
-  if (scope === "sales") {
-    let query = supabase.from("opportunities").select("id,name,event_type,contacts(display_name),companies(name),pipeline_stages(name)").order("created_at", { ascending: false }).limit(has ? 20 : 50);
-    if (has) query = query.ilike("name", `%${term}%`);
-    const { data } = await query;
-    return (data ?? []).map((o) => {
-      const c = o.contacts as unknown as { display_name: string } | null, co = o.companies as unknown as { name: string } | null, st = o.pipeline_stages as unknown as { name: string } | null;
-      return { id: o.id, name: dealTitle(co?.name, c?.display_name, o.name), sub: st?.name ?? "", href: `/sales/${o.id}` };
-    });
-  }
-  if (scope === "bookings") {
-    let query = supabase.from("bookings").select("id,customer_name,service_name,starts_at").eq("is_test", false).order("starts_at", { ascending: false }).limit(has ? 20 : 50);
-    if (has) query = query.or(`customer_name.ilike.%${term}%,customer_email.ilike.%${term}%,service_name.ilike.%${term}%`);
-    const { data } = await query;
-    return (data ?? []).map((b) => ({ id: b.id, name: b.customer_name ?? t.bookingsPage.title, sub: [b.service_name, formatDateTime(b.starts_at)].filter(Boolean).join(" · "), href: `/bookings/${b.id}` }));
-  }
-  let query = supabase.from("contacts").select("id,display_name,email,phone").is("archived_at", null).order("display_name").limit(has ? 20 : 50);
-  if (has) {
-    const parts = [`display_name.ilike.%${term}%`, `email.ilike.%${term}%`];
-    const digits = normalizePhone(term);
-    if (digits && digits.length >= 3) parts.push(`phone_norm.ilike.%${digits}%`);
-    query = query.or(parts.join(","));
-  }
-  const { data } = await query;
-  return (data ?? []).map((c) => ({ id: c.id, name: c.display_name ?? t.contacts.noName, sub: [c.email, c.phone].filter(Boolean).join(" · "), href: `/contacts/${c.id}` }));
+async function hitsFor(db: Awaited<ReturnType<typeof createClient>>, scope: SearchScope, q: string, limit: number): Promise<SearchHit[]> {
+  if (scope === "companies")
+    return (await findCompanies(db, q)).slice(0, limit).map((c) => ({ id: c.id, name: c.name, sub: join(c.industry, c.city), href: `/companies/${c.id}` }));
+  if (scope === "sales")
+    return (await findDeals(db, q)).slice(0, limit).map((d) => ({ id: d.id, name: d.title, sub: join(d.stage, d.eventType), href: `/sales/${d.id}` }));
+  if (scope === "bookings")
+    return (await findBookings(db, q)).slice(0, limit).map((b) => ({ id: b.id, name: b.customer_name ?? t.bookingsPage.title, sub: join(b.service_name, formatDateTime(b.starts_at)), href: `/bookings/${b.id}` }));
+  return (await findContacts(db, q)).slice(0, limit).map((c) => ({ id: c.id, name: c.display_name ?? t.contacts.noName, sub: join(c.email, c.phone), href: `/contacts/${c.id}` }));
+}
+
+/**
+ * Senza testo: l'elenco iniziale di `scope`. Con testo: i risultati di `scope`; con `everywhere` anche quelli
+ * di tutte le altre sezioni (prima `scope`), ciascuno con l'indicazione del tipo.
+ */
+export async function searchEntities(scope: SearchScope, q: string, everywhere = false): Promise<SearchHit[]> {
+  const has = foldText(q).length > 0;
+  const db = await createClient();
+  if (!has || !everywhere) return hitsFor(db, scope, q, has ? 20 : 50);
+  const scopes = [scope, ...(["sales", "contacts", "companies", "bookings"] as const).filter((s) => s !== scope)];
+  const groups = await Promise.all(scopes.map(async (s) =>
+    (await hitsFor(db, s, q, s === scope ? 20 : 6)).map((h) => ({ ...h, sub: join(KIND[s], h.sub) }))));
+  return groups.flat();
 }

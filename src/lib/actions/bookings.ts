@@ -23,7 +23,7 @@ export async function reprocessBookingEvents() {
   const { data } = await admin.from("webhook_events").select("id,payload,received_at,attempts")
     .eq("provider", PROVIDER).in("status", ["unmapped", "failed"]).order("received_at").limit(200);
   for (const ev of data ?? []) await processWebhookEvent(admin, ev);
-  revalidatePath("/bookings");
+  revalidatePath("/bookings"); revalidatePath("/settings/integrations");
 }
 
 // ---------------------------------------------------------------- prenotazioni manuali
@@ -138,18 +138,10 @@ export async function deleteManualBooking(id: string) {
   redirect("/bookings");
 }
 
-export async function saveStaffNotes(id: string, fd: FormData) {
-  const me = await getProfile();
-  if (!can(me.role, "bookings.manage")) return;
-  const supabase = await createClient();
-  await supabase.from("bookings").update({ staff_notes: String(fd.get("staff_notes") ?? "").trim().slice(0, 2000) || null }).eq("id", id);
-  revalidatePath(`/bookings/${id}`);
-}
-
 // ---------------------------------------------------------------- collegamento ai contatti
-export type LinkEntity = "booking" | "payment" | "opportunity" | "task";
-const TABLE: Record<LinkEntity, string> = { booking: "bookings", payment: "payments", opportunity: "opportunities", task: "tasks" };
-const PAGE: Record<LinkEntity, (id: string) => string> = { booking: (id) => `/bookings/${id}`, payment: () => "/finance", opportunity: (id) => `/sales/${id}`, task: () => "/sales" };
+export type LinkEntity = "booking" | "payment";
+const TABLE: Record<LinkEntity, string> = { booking: "bookings", payment: "payments" };
+const PAGE: Record<LinkEntity, (id: string) => string> = { booking: (id) => `/bookings/${id}`, payment: () => "/finance" };
 
 /** Collega (o ricollega) un elemento a un contatto esistente o nuovo. */
 export async function linkToContact(entity: LinkEntity, id: string, _: ActionState | null, fd: FormData): Promise<ActionState> {
@@ -166,18 +158,9 @@ export async function linkToContact(entity: LinkEntity, id: string, _: ActionSta
 }
 
 async function finishLink(supabase: Awaited<ReturnType<typeof createClient>>, entity: LinkEntity, id: string, contactId: string) {
-  const label = { booking: "Prenotazione collegata", payment: "Pagamento collegato", opportunity: "Trattativa collegata", task: "Attività collegata" }[entity];
+  const label = { booking: "Prenotazione collegata", payment: "Pagamento collegato" }[entity];
   await logActivity(supabase, { contact_id: contactId, type: "linked", summary: label });
   revalidatePath(PAGE[entity](id)); revalidatePath(`/contacts/${contactId}`); revalidatePath("/bookings"); revalidatePath("/finance"); revalidatePath("/sales");
-}
-
-/** Collega un elemento esistente a un contatto già noto (dalla scheda del contatto). */
-export async function linkExistingToContact(entity: LinkEntity, contactId: string, itemId: string) {
-  const me = await getProfile();
-  if (entity === "payment" && !can(me.role, "payments.record")) return;
-  const supabase = await createClient();
-  const { error } = await supabase.from(TABLE[entity]).update({ contact_id: contactId }).eq("id", itemId);
-  if (!error) await finishLink(supabase, entity, itemId, contactId);
 }
 
 /** Crea un contatto con i dati della prenotazione (nome, email, telefono) e la collega. Riusa un contatto esistente con stessa email/telefono. */

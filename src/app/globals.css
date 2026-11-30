@@ -1,31 +1,38 @@
 @import "tailwindcss";
 
 /* Design system: vedi docs/DESIGN_SYSTEM.md (principi in docs/DESIGN.md).
-   Palette sobria, bordi sottili, ombre soffici, raggi coerenti. L'accento rosso (#e01f25 da technosim25.com)
-   è riservato ad azioni principali e stato attivo; il verde (#3f843e) a esiti positivi. */
+   Tema chiaro "vetro": pannelli traslucidi su uno sfondo grigio argento. L'accento rosso (da technosim25.com)
+   è riservato ad azioni principali e stato attivo; il verde a esiti positivi. */
 :root {
-  --background: #f6f6f7;
-  --surface: #ffffff;
-  --border: #e8e8ec;
-  --foreground: #0e0e10;
-  --muted: #6c6c78;
-  --brand: #e01f25;
-  --brand-hover: #c21a20;
-  --brand-soft: #fdecec;
-  --success: #3f843e;
-  --success-soft: #e9f3e9;
-  --warning-soft: #fff4d6;
-  --danger-soft: #fde8e8;
-  --sidebar: #0a0a0b;
+  color-scheme: light;
+  --background: #e4e6ea;
+  --surface: rgb(255 255 255 / 0.62);    /* pannelli e campi */
+  --subtle: rgb(30 34 50 / 0.045);        /* colonne, intestazioni, riquadri interni */
+  --hover: rgb(30 34 50 / 0.075);
+  --popover: #f8f9fa;                    /* menu e finestre: opachi, per leggere bene */
+  --border: rgb(30 34 50 / 0.12);
+  --foreground: #181a20;
+  --muted: #50535e;
+  --brand: #cc1a22;
+  --brand-hover: #ae141b;
+  --brand-soft: rgb(216 31 39 / 0.1);
+  --success: #0a6b43;
+  --success-soft: rgb(16 160 100 / 0.13);
+  --warning: #8a5100;
+  --warning-soft: rgb(245 166 35 / 0.18);
+  --danger-soft: rgb(216 31 39 / 0.08);
+  --info: #1d55ad;
+  --violet: #5d3fbd;
+  --ink: #181a20;                        /* fondo scuro per il logo (è bianco) */
 
-  /* Raggi: controlli 10px, card 16px, modali 20px */
-  --radius-control: 0.625rem;
-  --radius-card: 1rem;
-  --radius-modal: 1.25rem;
+  /* Raggi: controlli 12px, card 20px, modali 24px */
+  --radius-control: 0.75rem;
+  --radius-card: 1.25rem;
+  --radius-modal: 1.5rem;
 
-  /* Ombre: profondità senza farsi notare */
-  --shadow-card: 0 1px 2px rgb(16 16 24 / 0.04), 0 0 0 1px rgb(16 16 24 / 0.02);
-  --shadow-pop: 0 1px 2px rgb(16 16 24 / 0.06), 0 12px 32px -8px rgb(16 16 24 / 0.18);
+  /* Il filo bianco interno è il "taglio" del vetro; l'ombra è larga e leggera */
+  --shadow-card: inset 0 0 0 1px rgb(255 255 255 / 0.65), 0 14px 36px -18px rgb(30 36 60 / 0.22);
+  --shadow-pop: 0 2px 6px rgb(30 36 60 / 0.1), 0 24px 60px -16px rgb(30 36 60 / 0.34);
 
   /* Movimento: breve, uniforme */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -35,6 +42,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-hover: var(--hover);
+  --color-popover: var(--popover);
   --color-border: var(--border);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
@@ -43,9 +53,12 @@
   --color-brand-soft: var(--brand-soft);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
   --color-danger-soft: var(--danger-soft);
-  --color-sidebar: var(--sidebar);
+  --color-info: var(--info);
+  --color-violet: var(--violet);
+  --color-ink: var(--ink);
   --font-sans: var(--font-inter), system-ui, sans-serif;
   --radius-control: var(--radius-control);
   --radius-card: var(--radius-card);
@@ -58,21 +71,43 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
-  font-feature-settings: "cv11", "ss03";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
+/* Riflessi argento dietro il vetro: fermi, così lo scorrimento resta fluido. */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(60rem 42rem at 85% -5%, rgb(255 255 255 / 0.75), transparent 65%),
+    radial-gradient(55rem 45rem at -5% 20%, rgb(255 255 255 / 0.45), transparent 65%),
+    radial-gradient(52rem 42rem at 55% 112%, rgb(150 162 190 / 0.3), transparent 65%),
+    linear-gradient(160deg, #eff0f3, var(--background) 55%, #d9dce2);
+}
+
+.glass {
+  background: linear-gradient(145deg, rgb(255 255 255 / 0.72), rgb(255 255 255 / 0.46));
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+}
+/* Il vetro crea un livello a sé: il pannello in uso passa davanti, così i suoi menu a tendina non restano coperti. */
+.glass:focus-within:not(header, aside) { position: relative; z-index: 20; }
+select option, select optgroup { background: var(--popover); color: var(--foreground); }
 
 h1, h2, h3 { text-wrap: balance; }
 p { text-wrap: pretty; }
 ::selection { background: var(--brand-soft); color: var(--foreground); }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
-/* Ingresso delicato dei contenuti di pagina (unico effetto di scena) */
+/* Ingresso delicato dei contenuti di pagina. Solo opacità e posizione: un filtro qui spegnerebbe il vetro. */
 @keyframes rise-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.rise-in { animation: rise-in 360ms var(--ease-out) both; }
+.rise-in { animation: rise-in 360ms var(--ease-out) backwards; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pop-in { from { opacity: 0; scale: 0.97; } to { opacity: 1; scale: 1; } }
+/* Numeri e grafici entrano "mettendosi a fuoco" */
+@keyframes blur-in { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: none; } }
+.blur-in { animation: blur-in 700ms var(--ease-out) backwards; }
+@keyframes reveal { from { clip-path: inset(-10% 100% -10% 0); } to { clip-path: inset(-10% -5% -10% 0); } }
+.reveal { animation: reveal 1100ms var(--ease-out) backwards; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
@@ -82,7 +117,7 @@ p { text-wrap: pretty; }
 select {
   appearance: none;
   padding-right: 2.5rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236c6c78' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2350535e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.875rem center;
 }

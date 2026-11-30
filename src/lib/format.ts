@@ -1,8 +1,9 @@
 const LOCALE = "it-IT";
 const TZ = "Europe/Rome";
 
-const eur = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "EUR" });
-const num = new Intl.NumberFormat(LOCALE);
+// "always": in italiano le migliaia a quattro cifre altrimenti restano senza punto.
+const eur = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "EUR", useGrouping: "always" });
+const num = new Intl.NumberFormat(LOCALE, { useGrouping: "always" });
 const dateFmt = new Intl.DateTimeFormat(LOCALE, { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" });
 const dateTimeFmt = new Intl.DateTimeFormat(LOCALE, {
   timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
@@ -77,3 +78,6 @@ export function humanizeKey(value: string | null | undefined): string | null {
 export function dealTitle(company: string | null | undefined, contact: string | null | undefined, fallback: string): string {
   return [company, contact].filter(Boolean).join(" // ") || fallback;
 }
+
+/** "2026-11" → "nov 26". */
+export const monthName = (key: string) => new Intl.DateTimeFormat("it-IT", { month: "short", year: "2-digit", timeZone: "UTC" }).format(new Date(`${key}-01T00:00:00Z`));

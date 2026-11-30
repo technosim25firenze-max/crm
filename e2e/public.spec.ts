@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("le rotte protette reindirizzano al login", async ({ page }) => {
-  for (const path of ["/dashboard", "/contacts", "/companies", "/sales", "/sales?tab=tasks", "/bookings", "/finance", "/analytics", "/settings/users", "/settings/pipelines", "/settings/services", "/settings/categories", "/api/contacts/export"]) {
+  for (const path of ["/dashboard", "/contacts", "/companies", "/sales", "/marketing", "/bookings", "/finance", "/settings/general", "/settings/users", "/settings/pipelines", "/settings/categories", "/api/contacts/export"]) {
     const res = await page.goto(path);
     if (path.startsWith("/api")) { expect(res?.url()).toContain("/login"); }
     await expect(page).toHaveURL(/\/login$/);

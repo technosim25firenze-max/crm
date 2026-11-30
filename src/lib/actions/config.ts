@@ -5,7 +5,6 @@ import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { t } from "@/lib/i18n/it";
-import { euroField, intField } from "./fields";
 import { errorState, formToObject, parseForm, type ActionState } from "./shared";
 
 async function guard() {
@@ -73,43 +72,6 @@ export async function deleteStage(id: string, pipelineId: string): Promise<void>
 }
 
 // ---------------------------------------------------------------- servizi
-const serviceSchema = z.object({
-  name, category: z.string().max(80).optional(), price: euroField, duration: intField(1, 1440),
-  vat_rate: z.string().optional().transform((v, ctx) => {
-    if (v === undefined) return 22;
-    const n = Number(v.replace(",", "."));
-    if (!Number.isFinite(n) || n < 0 || n > 100) { ctx.addIssue({ code: "custom", message: t.validation.number }); return z.NEVER; }
-    return n;
-  }),
-});
-
-export async function createService(_: ActionState | null, fd: FormData): Promise<ActionState> {
-  if (!(await guard())) return errorState(t.common.notAllowed);
-  const p = parseForm(serviceSchema, fd);
-  if (p.fieldErrors) return { fieldErrors: p.fieldErrors };
-  const supabase = await createClient();
-  const { error } = await supabase.from("services").insert({ name: p.data.name, category: p.data.category ?? null, default_price_cents: p.data.price ?? null, duration_minutes: p.data.duration ?? null, vat_rate: p.data.vat_rate });
-  if (error) return errorState();
-  revalidatePath("/settings/services");
-  return { ok: true };
-}
-
-export async function updateService(id: string, fd: FormData) {
-  if (!(await guard())) return;
-  const p = serviceSchema.safeParse(formToObject(fd));
-  if (!p.success) return;
-  const supabase = await createClient();
-  await supabase.from("services").update({ name: p.data.name, category: p.data.category ?? null, default_price_cents: p.data.price ?? null, duration_minutes: p.data.duration ?? null, vat_rate: p.data.vat_rate }).eq("id", id);
-  revalidatePath("/settings/services");
-}
-
-export async function setServiceActive(id: string, active: boolean) {
-  if (!(await guard())) return;
-  const supabase = await createClient();
-  await supabase.from("services").update({ active }).eq("id", id);
-  revalidatePath("/settings/services");
-}
-
 // ---------------------------------------------------------------- categorie e tag
 export async function createExpenseCategory(fd: FormData) {
   if (!(await guard())) return;
@@ -149,4 +111,21 @@ export async function setPlatformPayments(value: boolean) {
   const supabase = await createClient();
   await supabase.from("organization_settings").update({ import_platform_payments: value }).eq("id", true);
   revalidatePath("/settings/integrations");
+}
+
+// ---------------------------------------------------------------- compenso marketing
+export async function saveFeeSettings(_: ActionState | null, fd: FormData): Promise<ActionState> {
+  const me = await getProfile();
+  if (me.role !== "owner") return errorState("Solo il titolare può cambiare questa regola.");
+  const parsed = parseForm(z.object({
+    percent: z.coerce.number({ message: t.validation.number }).min(0).max(100), on: z.enum(["gross", "net"]), catering: z.enum(["yes", "no"]),
+  }), fd);
+  if (parsed.fieldErrors) return { fieldErrors: parsed.fieldErrors };
+  const supabase = await createClient();
+  const { error } = await supabase.from("organization_settings").update({
+    marketing_fee_percent: parsed.data.percent, marketing_fee_on: parsed.data.on, marketing_fee_catering: parsed.data.catering === "yes",
+  }).eq("id", true);
+  if (error) return errorState();
+  revalidatePath("/settings/general"); revalidatePath("/finance"); revalidatePath("/dashboard");
+  return { ok: true };
 }

@@ -11,7 +11,7 @@ import { ContactsTabs } from "@/components/contacts-tabs";
 import { SearchBox } from "@/components/search-box";
 import { Pager } from "@/components/pager";
 import { ConfirmButton, EditCompanyButton, NewCompanyButton } from "@/components/forms";
-import { cleanSearch } from "@/lib/search";
+import { fetchAll, searchRows } from "@/lib/search";
 import { t } from "@/lib/i18n/it";
 
 export const metadata = { title: t.contacts.companies };
@@ -20,13 +20,18 @@ const PAGE_SIZE = 25;
 export default async function CompaniesPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
-  const q = cleanSearch(sp.q);
+  const q = sp.q?.trim() ?? "";
   const supabase = await createClient();
   const canArchive = can((await getProfile()).role, "contacts.archive");
-  let query = supabase.from("companies").select("*,company_contacts(count)", { count: "exact" })
-    .is("archived_at", null).order("name").range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
-  if (q) query = query.ilike("name", `%${q}%`);
-  const { data, count } = await query;
+  const list = () => supabase.from("companies").select("*,company_contacts(count)", { count: "exact" })
+    .is("archived_at", null).order("name").order("id");
+  const from = (page - 1) * PAGE_SIZE;
+  let data, count;
+  if (q) {
+    const found = searchRows(await fetchAll((a, b) => list().range(a, b)), q, (c) => ({ names: [c.name], other: [c.industry, c.city] }));
+    data = found.slice(from, from + PAGE_SIZE);
+    count = found.length;
+  } else ({ data, count } = await list().range(from, from + PAGE_SIZE - 1));
 
   return (
     <>

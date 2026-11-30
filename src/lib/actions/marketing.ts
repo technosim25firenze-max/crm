@@ -5,39 +5,42 @@ import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { t } from "@/lib/i18n/it";
-import { euroField, intField } from "./fields";
+import { AUDIENCES, personalize, selectAudience, type AudienceKey } from "@/lib/audience";
+import { loadPeopleForMarketing } from "@/lib/audience-data";
+import { canSignUnsubscribe, emailConfigured, sendEmails, unsubscribeUrl } from "@/lib/email";
+import { romeDayKey } from "@/lib/format";
 import { errorState, parseForm, type ActionState } from "./shared";
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t.validation.date);
-const spendSchema = z.object({
-  platform: z.enum(["meta", "google", "other"]),
-  campaign: z.string().max(200).optional(),
-  period_start: day, period_end: day,
-  amount: euroField.refine((v) => v !== undefined, { message: t.validation.required }),
-  impressions: intField(0, 2_000_000_000), clicks: intField(0, 2_000_000_000), leads: intField(0, 2_000_000_000),
-  notes: z.string().max(500).optional(),
-}).refine((v) => v.period_end >= v.period_start, { message: t.validation.date, path: ["period_end"] });
+const schema = z.object({
+  subject: z.string().min(1, t.validation.required).max(200, t.validation.tooLong),
+  body: z.string().min(1, t.validation.required).max(10000, t.validation.tooLong),
+  audience: z.enum(Object.keys(AUDIENCES) as [AudienceKey, ...AudienceKey[]]),
+  tag: z.string().max(40).optional(), q: z.string().max(80).optional(),
+});
 
-export async function addSpend(_: ActionState | null, fd: FormData): Promise<ActionState> {
+/** `intent=test` invia solo a chi sta scrivendo; altrimenti ai destinatari filtrati che hanno dato il consenso. */
+export async function sendCampaign(_: ActionState | null, fd: FormData): Promise<ActionState> {
   const me = await getProfile();
-  if (!can(me.role, "marketing.spend")) return errorState(t.common.notAllowed);
-  const parsed = parseForm(spendSchema, fd);
+  if (!can(me.role, "consents.record")) return errorState(t.common.notAllowed);
+  const parsed = parseForm(schema, fd);
   if (parsed.fieldErrors) return { fieldErrors: parsed.fieldErrors };
+  if (!emailConfigured() || !canSignUnsubscribe()) return errorState("Invio non configurato.");
   const d = parsed.data;
+  if (fd.get("intent") === "test") {
+    const first = me.full_name?.split(" ")[0];
+    const r = await sendEmails([{ to: me.email, subject: `[Prova] ${personalize(d.subject, first)}`, text: personalize(d.body, first) }]);
+    return r.sent ? { ok: true, warning: `Prova inviata a ${me.email}.` } : errorState(r.error);
+  }
+  if (!/^https:\/\//.test(process.env.NEXT_PUBLIC_SITE_URL ?? "")) return errorState("Imposta NEXT_PUBLIC_SITE_URL con l'indirizzo pubblico: serve per il link di disiscrizione.");
+  if (fd.get("confirm") !== "1") return errorState("Spunta la conferma prima di inviare.");
   const supabase = await createClient();
-  const { error } = await supabase.from("marketing_spend").insert({
-    platform: d.platform, campaign: d.campaign ?? null, period_start: d.period_start, period_end: d.period_end, amount_cents: d.amount,
-    impressions: d.impressions ?? null, clicks: d.clicks ?? null, leads: d.leads ?? null, notes: d.notes ?? null,
-  });
-  if (error) return errorState();
-  revalidatePath("/analytics");
-  return { ok: true };
-}
-
-export async function deleteSpend(id: string) {
-  const me = await getProfile();
-  if (!can(me.role, "marketing.spend")) return;
-  const supabase = await createClient();
-  await supabase.from("marketing_spend").delete().eq("id", id);
-  revalidatePath("/analytics");
+  const people = selectAudience(await loadPeopleForMarketing(supabase), d, romeDayKey(new Date())).filter((p) => p.consent && p.email);
+  // Un solo invio per indirizzo, anche se due schede condividono l'email.
+  const unique = [...new Map(people.map((p) => [p.email!.toLowerCase(), p])).values()];
+  if (!unique.length) return errorState("Nessun destinatario con email e consenso.");
+  const r = await sendEmails(unique.map((p) => ({ to: p.email!, subject: personalize(d.subject, p.first_name), text: personalize(d.body, p.first_name), unsubscribe: unsubscribeUrl(p.id) })));
+  await supabase.from("email_campaigns").insert({ subject: d.subject, body: d.body, audience: [AUDIENCES[d.audience], d.tag, d.q].filter(Boolean).join(" · "), recipients: r.sent, failed: r.failed });
+  revalidatePath("/marketing");
+  if (!r.sent) return errorState(r.error);
+  return { ok: true, warning: `Inviate ${r.sent} email${r.failed ? `, ${r.failed} non riuscite (${r.error})` : ""}.` };
 }

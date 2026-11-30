@@ -18,6 +18,8 @@ export type MappedLead = {
   lead_id: string; form_id: string | null; page_id: string | null; is_organic: boolean;
   name: string | null; email: string | null; phone: string | null; company: string | null;
   event_type: string | null; attendees: number | null; note: string;
+  /** Quando il modulo è stato compilato su Meta (ISO). */
+  created_at: string | null;
 };
 export type LeadMap = { ok: true; kind: "test" } | { ok: true; kind: "lead"; lead: MappedLead } | { ok: false; reason: string };
 
@@ -33,6 +35,12 @@ const exact = (d: Record<string, string>, ...names: string[]) => {
 const pick = (d: Record<string, string>, ...prefixes: string[]) => {
   const key = Object.keys(d).find((k) => prefixes.some((p) => k.toLowerCase().startsWith(p)));
   return key ? d[key] || null : null;
+};
+
+/** Data inviata da Meta; ignorata se illeggibile o nel futuro. */
+const metaDate = (s: string | null | undefined) => {
+  const time = s ? Date.parse(s) : NaN;
+  return Number.isNaN(time) || time > Date.now() + 86400000 ? null : new Date(time).toISOString();
 };
 
 /** Interpreta il lead inviato da Make: campi riconosciuti per nome (it/en), tutte le risposte finiscono nella nota. */
@@ -53,7 +61,7 @@ export function mapLead(raw: unknown): LeadMap {
     lead: {
       lead_id: parsed.data.leadgenId, form_id: parsed.data.formId, page_id: parsed.data.pageId, is_organic: parsed.data.isOrganic === true,
       name: exact(d, "nome_e_cognome", "nome e cognome", "full_name", "full name", "name", "nome", "nome_cognome"), email, phone: pick(d, "numero_di_telefono", "telefono", "phone"),
-      company: pick(d, "nome_azienda", "azienda", "company"), event_type: pick(d, "che_tipo_di_evento", "tipo_di_evento", "evento"), attendees, note,
+      company: pick(d, "nome_azienda", "azienda", "company"), event_type: pick(d, "che_tipo_di_evento", "tipo_di_evento", "evento"), attendees, note, created_at: metaDate(parsed.data.dateCreated),
     },
   };
 }
@@ -64,8 +72,10 @@ export async function processLeadEvent(admin: SupabaseClient, ev: { id: string; 
   const m = mapLead(ev.payload);
   if (!m.ok) { await finish("unmapped", m.reason); return { status: "unmapped", error: m.reason }; }
   if (m.kind === "test") { await finish("ignored"); return { status: "ignored" }; }
-  const { error } = await admin.rpc("upsert_lead", { p: m.lead });
+  const { data: opportunityId, error } = await admin.rpc("upsert_lead", { p: m.lead });
   if (error) { await finish("failed", error.message.slice(0, 500)); return { status: "failed", error: error.message }; }
+  // Il lead porta la data di Meta, non quella di arrivo nel CRM. Se non riesce, resta quella di arrivo: il lead è salvo.
+  if (m.lead.created_at && opportunityId) await admin.from("opportunities").update({ created_at: m.lead.created_at, last_contact_at: m.lead.created_at }).eq("id", opportunityId);
   await finish("processed");
   return { status: "processed" };
 }

@@ -1,14 +1,15 @@
 "use client";
 import { useOptimistic, useRef, useState, useTransition } from "react";
-import { updateOpportunityField, type OppField } from "@/lib/actions/sales";
+import type { ActionState } from "@/lib/actions/shared";
 import { t } from "@/lib/i18n/it";
 
 const NEW = "__new__";
 
 /** Riga dettaglio modificabile sul posto: clic sul valore → campo; clic fuori (o Invio) salva, Esc annulla. */
-export function InlineField({ id, field, label, display, value, type = "text", options, inputMode, placeholder }: {
-  id: string; field: OppField; label: string; display: React.ReactNode; value: string;
-  type?: "text" | "date" | "select" | "combo"; options?: { value: string; label: string }[]; inputMode?: "decimal" | "numeric"; placeholder?: string;
+export function InlineField({ action, label, display, value, type = "text", options, inputMode, placeholder }: {
+  /** Server action già legata al record e al campo: riceve il testo scritto. */
+  action: (raw: string) => Promise<ActionState>; label: string; display: React.ReactNode; value: string;
+  type?: "text" | "date" | "select" | "combo" | "email" | "tel"; options?: { value: string; label: string }[]; inputMode?: "decimal" | "numeric"; placeholder?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -28,7 +29,7 @@ export function InlineField({ id, field, label, display, value, type = "text", o
     if (chosen !== null) setEditing(false);
     start(async () => {
       if (chosen !== null) setOptimistic(chosen);
-      const r = await updateOpportunityField(id, field, next);
+      const r = await action(next);
       if (r.error) { setError(r.error); done.current = false; setEditing(true); }
       // Gli altri campi si chiudono insieme ai dati nuovi (di nuovo in transizione dopo l'await): niente ritorno al valore vecchio.
       else start(() => setEditing(false));
@@ -65,7 +66,7 @@ export function InlineField({ id, field, label, display, value, type = "text", o
           </>
         ) : (
           <button type="button" onClick={open} disabled={pending} title={t.common.edit}
-            className="-mr-2 rounded-control px-2 py-1 text-right transition-colors hover:bg-background">{optimistic ?? (display || <span className="text-muted">—</span>)}</button>
+            className="-mr-2 rounded-control px-2 py-1 text-right transition-colors hover:bg-hover">{optimistic ?? (display || <span className="text-muted">—</span>)}</button>
         )}
       </dd>
     </div>

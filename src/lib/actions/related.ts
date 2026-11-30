@@ -39,6 +39,13 @@ export async function deleteNote(parent: Parent, id: string) {
   revalidatePath(parentKey(parent));
 }
 
+/** Rimuove un aggiornamento automatico dalla cronologia (permesso: chi l'ha generato o owner/admin, via RLS). */
+export async function deleteActivity(parent: Parent, id: string) {
+  const supabase = await createClient();
+  await supabase.from("activities").delete().eq("id", id);
+  revalidatePath(parentKey(parent));
+}
+
 // ---------------------------------------------------------------- documenti
 const MAX_BYTES = 10 * 1024 * 1024;
 const ALLOWED = new Set([
@@ -90,39 +97,3 @@ export async function deleteDocument(parent: Parent, id: string, storagePath: st
   revalidatePath(parentKey(parent));
 }
 
-/** Aggiunge il link di un preventivo a una trattativa (una riga per link). */
-export async function addQuote(opportunityId: string, _: ActionState | null, fd: FormData): Promise<ActionState> {
-  const parsed = parseForm(z.object({
-    url: z.url({ protocol: /^https$/, message: t.validation.url }).max(1000),
-    title: z.string().max(150).optional(),
-  }), fd);
-  if (parsed.fieldErrors) return { fieldErrors: parsed.fieldErrors };
-  const profile = await getProfile();
-  const supabase = await createClient();
-  const title = parsed.data.title ?? t.quotes.title.replace(/i$/, "o");
-  const { error } = await supabase.from("documents").insert({ opportunity_id: opportunityId, title, category: "Preventivo", url: parsed.data.url, uploaded_by: profile.id });
-  if (error) return errorState();
-  await logActivity(supabase, { opportunity_id: opportunityId, type: "document", summary: `Preventivo aggiunto: ${title}` });
-  revalidatePath(`/sales/${opportunityId}`);
-  return { ok: true };
-}
-
-// ---------------------------------------------------------------- consensi
-const consentSchema = z.object({
-  channel: z.enum(["email", "sms", "whatsapp", "phone"]),
-  status: z.enum(["granted", "withdrawn"]),
-  evidence: z.string().max(500).optional(),
-});
-
-export async function recordConsent(contactId: string, _: ActionState | null, fd: FormData): Promise<ActionState> {
-  const profile = await getProfile();
-  if (!can(profile.role, "consents.record")) return errorState(t.common.notAllowed);
-  const parsed = parseForm(consentSchema, fd);
-  if (parsed.fieldErrors) return { fieldErrors: parsed.fieldErrors };
-  const supabase = await createClient();
-  const { error } = await supabase.from("marketing_consents").insert({ contact_id: contactId, ...parsed.data, recorded_by: profile.id });
-  if (error) return errorState();
-  await logActivity(supabase, { contact_id: contactId, type: "consent", summary: `Consenso ${parsed.data.channel}: ${parsed.data.status === "granted" ? "concesso" : "revocato"}` });
-  revalidatePath(`/contacts/${contactId}`);
-  return { ok: true };
-}

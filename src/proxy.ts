@@ -26,6 +26,8 @@ export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === "/set-password" || request.nextUrl.pathname === "/forgot-password") return response;
   // I webhook dei sistemi esterni si autenticano con firma HMAC, non con la sessione utente.
   if (request.nextUrl.pathname.startsWith("/api/webhooks/")) return response;
+  // La disiscrizione dalle email è pubblica: il link è firmato.
+  if (request.nextUrl.pathname === "/api/unsubscribe") return response;
 
   if (!user && !isLogin) return NextResponse.redirect(new URL("/login", request.url));
   if (user && isLogin) return NextResponse.redirect(new URL("/dashboard", request.url));

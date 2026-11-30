@@ -1,11 +1,14 @@
 "use client";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useNav } from "@/components/nav-provider";
 import { Modal } from "@/components/ui/dialog";
-import { Field, Input, Select } from "@/components/ui";
+import { chipClass, Field, Input, Select } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { ContactPicker } from "@/components/contact-picker";
 import { MoneyVat } from "@/components/money-vat";
-import { DEFAULT_VAT_RATE, splitStored } from "@/lib/money";
+import { centsToField, splitStored } from "@/lib/money";
+import { CHANNELS } from "@/lib/channels";
 import { CompanyPicker } from "@/components/company-picker";
 import { createOpportunity, listEventTypes, listStages, updateOpportunity } from "@/lib/actions/sales";
 import { t } from "@/lib/i18n/it";
@@ -17,6 +20,7 @@ import type { ActionState } from "@/lib/actions/shared";
 export interface OppDefaults {
   id: string; name: string; kind: OppKind; contact?: { id: string; name: string } | null; company_id: string | null;
   value_cents: number | null; vat_cents?: number | null; attendees: number | null; event_date: string | null; event_type: string | null; source: string;
+  channel: string | null; location: string | null; catering_mode: string; catering_cents: number | null;
 }
 
 const NEW = "__new__";
@@ -62,32 +66,58 @@ function Form({ action, companies, def, preset, onDone, defaultKind = "event" }:
 }) {
   const [state, formAction] = useActionState(action, null);
   const [kind, setKind] = useState<OppKind>(def?.kind ?? defaultKind);
-  useEffect(() => { if (state?.ok) onDone(); }, [state, onDone]);
+  const router = useRouter();
+  const nav = useNav();
+  // Un lead appena creato si apre subito, pronto per registrare il primo contatto.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!state?.ok || opened.current) return;
+    opened.current = true;
+    onDone();
+    if (!def && state.id) { if (nav) nav.go(`/sales/${state.id}`); else router.push(`/sales/${state.id}`); }
+  }, [state, onDone, def, nav, router]);
   const e = state?.fieldErrors ?? {};
+  const [catering, setCatering] = useState(def?.catering_mode ?? "none");
   return (
     <form action={formAction} className="space-y-4">
-      <Field label={t.sales.kind}>
-        <Select name="kind" value={kind} onChange={(e) => setKind(parseKind(e.target.value))}>
-          {(Object.keys(t.sales.kinds) as OppKind[]).map((k) => <option key={k} value={k}>{t.sales.kinds[k]}</option>)}
-        </Select>
-      </Field>
-      <Field label={t.sales.name} error={e.name}><Input name="name" defaultValue={def?.name} autoFocus required /></Field>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={t.sales.contact}><ContactPicker initial={def?.contact ?? preset} allowCreate={!def} /></Field>
-        <Field label={t.sales.company}><CompanyPicker initial={def?.company_id ? { id: def.company_id, name: companies.find((c) => c.id === def.company_id)?.name ?? "" } : null} /></Field>
-        {!def && <StageField kind={kind} />}
-        <MoneyVat key={kind} className="sm:col-span-2" rate={kind === "individual" ? 0 : DEFAULT_VAT_RATE} name="expected_value" label={t.sales.value}
-          net={splitStored(def?.value_cents, def?.vat_cents).net} vat={splitStored(def?.value_cents, def?.vat_cents).vat} error={e.expected_value} />
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={t.sales.contact} error={e.contact_id} className="sm:col-span-2"><ContactPicker initial={def?.contact ?? preset} allowCreate={!def} /></Field>
+        <fieldset className="sm:col-span-2">
+          <legend className="mb-1.5 text-[13px] font-medium text-foreground/80">Come ci ha contattato</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {Object.entries(CHANNELS).map(([k, l]) => <label key={k} className={chipClass}><input type="radio" name="channel" value={k} defaultChecked={def?.channel === k} className="sr-only" />{l}</label>)}
+          </div>
+        </fieldset>
+        <Field label={`${t.sales.company} (facoltativa)`}><CompanyPicker initial={def?.company_id ? { id: def.company_id, name: companies.find((c) => c.id === def.company_id)?.name ?? "" } : null} /></Field>
+        <Field label={t.sales.sourceLabel} error={e.source}>
+          <Select name="source" defaultValue={def ? normalizeSource(def.source) : ""}>
+            {!def && <option value="">Come il contatto</option>}
+            {SOURCE_CHOICES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+          </Select>
+        </Field>
+        <Field label={t.sales.kind}>
+          <Select name="kind" value={kind} onChange={(e) => setKind(parseKind(e.target.value))}>
+            {(Object.keys(t.sales.kinds) as OppKind[]).map((k) => <option key={k} value={k}>{t.sales.kinds[k]}</option>)}
+          </Select>
+        </Field>
         <EventTypeField initial={def?.event_type} error={e.event_type} />
-        <Field label={t.sales.attendees} error={e.attendees}><Input name="attendees" inputMode="numeric" defaultValue={def?.attendees ?? ""} /></Field>
         <Field label={t.sales.eventDate} error={e.event_date}><Input name="event_date" type="date" defaultValue={def?.event_date ?? ""} /></Field>
-        {def && (
-          <Field label={t.sales.sourceLabel} error={e.source}>
-            <Select name="source" defaultValue={normalizeSource(def.source)}>{SOURCE_CHOICES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</Select>
+        <Field label={t.sales.attendees} error={e.attendees}><Input name="attendees" inputMode="numeric" defaultValue={def?.attendees ?? ""} /></Field>
+        <Field label="Luogo (vuoto = in sede)" className="sm:col-span-2"><Input name="location" defaultValue={def?.location ?? ""} placeholder="Es. Villa Medicea, Firenze" /></Field>
+        <MoneyVat className="sm:col-span-2" name="expected_value" label={t.sales.value}
+          flat net={splitStored(def?.value_cents, def?.vat_cents).net} vat={splitStored(def?.value_cents, def?.vat_cents).vat} error={e.expected_value} />
+        <Field label="Catering">
+          <Select name="catering_mode" value={catering} onChange={(ev) => setCatering(ev.target.value)}>
+            <option value="none">Nessuno</option><option value="included">Incluso nel valore</option><option value="separate">Preventivato a parte</option>
+          </Select>
+        </Field>
+        {catering !== "none" ? (
+          <Field label={catering === "separate" ? "Catering (IVA inclusa)" : "di cui catering (facoltativo)"} error={e.catering}>
+            <Input name="catering" inputMode="decimal" placeholder="0,00" defaultValue={centsToField(def?.catering_cents)} />
           </Field>
-        )}
+        ) : <span className="hidden sm:block" />}
+        {!def && <StageField kind={kind} />}
+        <Field label={t.sales.name} error={e.name}><Input name="name" defaultValue={def?.name} placeholder="Automatico" /></Field>
       </div>
       {state?.error && <p role="alert" className="text-sm text-brand">{state.error}</p>}
       <div className="flex justify-end"><SubmitButton>{t.common.save}</SubmitButton></div>
@@ -95,8 +125,8 @@ function Form({ action, companies, def, preset, onDone, defaultKind = "event" }:
   );
 }
 
-export const NewOpportunityButton = ({ companies, preset, variant, kind }: { kind?: OppKind; companies: { id: string; name: string }[]; preset?: { id: string; name: string } | null; variant?: "primary" | "secondary" }) => (
-  <Modal trigger={t.sales.newOpp} title={t.sales.newOpp} variant={variant}>
+export const NewOpportunityButton = ({ companies, preset, variant, kind, menu }: { menu?: boolean; kind?: OppKind; companies: { id: string; name: string }[]; preset?: { id: string; name: string } | null; variant?: "primary" | "secondary" }) => (
+  <Modal trigger={t.sales.newOpp} title={t.sales.newOpp} variant={variant} menu={menu}>
     {(close) => <Form action={createOpportunity} companies={companies} preset={preset} defaultKind={kind} onDone={close} />}
   </Modal>
 );

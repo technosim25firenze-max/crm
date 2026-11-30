@@ -17,6 +17,6 @@ export function staleness(lastContactAt: string | null | undefined, now: Date = 
 
 /** Classi della scheda per ogni livello. */
 export const STALE_CARD: Record<NonNullable<Staleness>, string> = {
-  warn: "border-amber-200 bg-warning-soft",
-  late: "border-red-200 bg-danger-soft",
+  warn: "border-warning/30 bg-warning-soft",
+  late: "border-brand/35 bg-danger-soft",
 };

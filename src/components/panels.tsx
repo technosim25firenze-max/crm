@@ -4,7 +4,7 @@ import { NoteForm, DocumentForm } from "@/components/forms";
 import { deleteDocument, deleteNote } from "@/lib/actions/related";
 import { formatDateTime } from "@/lib/format";
 import { t } from "@/lib/i18n/it";
-import type { Activity, Doc, Note } from "@/lib/types";
+import type { Doc, Note } from "@/lib/types";
 
 type Parent = { contact_id: string } | { company_id: string } | { opportunity_id: string };
 type People = Record<string, string>;
@@ -24,7 +24,7 @@ export function NotesPanel({ parent, notes, people, userId, canModerate }: { par
                 </div>
                 {(n.author_id === userId || canModerate) && (
                   <form action={deleteNote.bind(null, parent, n.id)}>
-                    <button aria-label={t.common.delete} className="rounded-control p-1.5 text-muted hover:bg-background hover:text-brand"><Trash2 size={15} /></button>
+                    <button aria-label={t.common.delete} className="rounded-control p-1.5 text-muted hover:bg-hover hover:text-brand"><Trash2 size={15} /></button>
                   </form>
                 )}
               </li>
@@ -55,10 +55,10 @@ export function DocumentsPanel({ parent, docs, signed, canModerate }: { parent: 
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
-                    {href && <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-control px-2 py-1 text-muted hover:bg-background hover:text-foreground">{t.documents.open}<ExternalLink size={14} /></a>}
+                    {href && <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-control px-2 py-1 text-muted hover:bg-hover hover:text-foreground">{t.documents.open}<ExternalLink size={14} /></a>}
                     {canModerate && (
                       <form action={deleteDocument.bind(null, parent, d.id, d.storage_path)}>
-                        <button aria-label={t.common.delete} className="rounded-control p-1.5 text-muted hover:bg-background hover:text-brand"><Trash2 size={15} /></button>
+                        <button aria-label={t.common.delete} className="rounded-control p-1.5 text-muted hover:bg-hover hover:text-brand"><Trash2 size={15} /></button>
                       </form>
                     )}
                   </div>
@@ -72,19 +72,3 @@ export function DocumentsPanel({ parent, docs, signed, canModerate }: { parent: 
   );
 }
 
-export function Timeline({ items, people }: { items: Activity[]; people: People }) {
-  return (
-    <Card>
-      {items.length ? (
-        <ol className="divide-y divide-border">
-          {items.map((a) => (
-            <li key={a.id} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-              <span>{a.summary}</span>
-              <span className="shrink-0 text-xs text-muted">{people[a.actor_id ?? ""] ?? ""} · {formatDateTime(a.created_at)}</span>
-            </li>
-          ))}
-        </ol>
-      ) : <EmptyState title={t.activity.empty} />}
-    </Card>
-  );
-}

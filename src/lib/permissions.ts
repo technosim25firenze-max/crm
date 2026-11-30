@@ -12,11 +12,9 @@ const rules = {
   "users.manage": ["owner"],
   "settings.view": ["owner", "admin"],
   "finance.view": ["owner", "admin"],
-  "analytics.view": ["owner", "admin", "marketing"],
   "payments.record": ["owner", "admin"],
   "bookings.manage": ["owner", "admin", "staff"],
   "config.manage": ["owner", "admin"],
-  "marketing.spend": ["owner", "admin", "marketing"],
 } as const satisfies Record<string, Role[]>;
 
 export type Permission = keyof typeof rules;

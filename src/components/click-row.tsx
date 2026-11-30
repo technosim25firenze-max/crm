@@ -7,7 +7,7 @@ export function ClickRow({ href, className = "", children }: { href: string; cla
   const router = useRouter();
   const nav = useNav();
   return (
-    <tr className={`cursor-pointer hover:bg-background ${className}`}
+    <tr className={`cursor-pointer hover:bg-hover ${className}`}
       onClick={(e) => {
         if (!e.currentTarget.contains(e.target as Node)) return;
         if ((e.target as HTMLElement).closest("a,button,input,select,textarea,[role=dialog]")) return;

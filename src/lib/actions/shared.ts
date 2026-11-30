@@ -7,6 +7,7 @@ export interface DuplicateMatch { id: string; display_name: string | null; email
 
 export interface ActionState {
   ok?: boolean;
+  id?: string;
   error?: string;
   fieldErrors?: Record<string, string>;
   duplicates?: DuplicateMatch[];

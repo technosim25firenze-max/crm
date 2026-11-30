@@ -11,8 +11,8 @@ export const SCOPE_PLACEHOLDER: Record<SearchScope, string> = {
 };
 
 /** Campo di ricerca con menu: al clic mostra gli elementi della pagina, scrivendo li filtra; un clic su un elemento lo apre. Invia `name` (default "q") nel form che lo contiene. */
-export function SearchCombo({ scope, name = "q", defaultValue = "", placeholder, className = "", icon = false, inputClassName = "" }: {
-  scope: SearchScope; name?: string; defaultValue?: string; placeholder?: string; className?: string; icon?: boolean; inputClassName?: string;
+export function SearchCombo({ scope, name = "q", defaultValue = "", placeholder, className = "", icon = false, inputClassName = "", everywhere = false }: {
+  scope: SearchScope; name?: string; defaultValue?: string; placeholder?: string; className?: string; icon?: boolean; inputClassName?: string; everywhere?: boolean;
 }) {
   const nav = useNav();
   const router = useRouter();
@@ -25,9 +25,9 @@ export function SearchCombo({ scope, name = "q", defaultValue = "", placeholder,
   useEffect(() => {
     if (!open) return;
     const mine = ++seq.current;
-    const h = setTimeout(async () => { const r = await searchEntities(scope, q); if (mine === seq.current) setHits(r); }, q.trim() ? 250 : 0);
+    const h = setTimeout(async () => { const r = await searchEntities(scope, q, everywhere); if (mine === seq.current) setHits(r); }, q.trim() ? 250 : 0);
     return () => clearTimeout(h);
-  }, [q, open, scope]);
+  }, [q, open, scope, everywhere]);
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
@@ -43,10 +43,10 @@ export function SearchCombo({ scope, name = "q", defaultValue = "", placeholder,
         onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
         placeholder={placeholder ?? SCOPE_PLACEHOLDER[scope]} aria-label={t.common.search} className={inputClassName} />
       {open && hits.length > 0 && (
-        <ul className="absolute left-0 top-full z-40 mt-1.5 max-h-80 w-full min-w-64 overflow-auto rounded-card border border-border bg-surface p-1 shadow-pop">
+        <ul className="absolute left-0 top-full z-40 mt-1.5 max-h-80 w-full min-w-64 overflow-auto rounded-card border border-border bg-popover p-1 shadow-pop">
           {hits.map((h) => (
             <li key={h.id}>
-              <button type="button" onClick={() => go(h.href)} className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-background">
+              <button type="button" onClick={() => go(h.href)} className="block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-hover">
                 <span className="font-medium">{h.name}</span>{h.sub && <span className="block truncate text-xs text-muted">{h.sub}</span>}
               </button>
             </li>

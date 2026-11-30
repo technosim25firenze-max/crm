@@ -2,8 +2,8 @@
 export const it = {
   app: { name: "TechnoSim25", tagline: "Gestionale interno" },
   nav: {
-    dashboard: "Panoramica", contacts: "Contatti", sales: "Vendite", bookings: "Prenotazioni",
-    finance: "Finanze", analytics: "Dashboard", settings: "Impostazioni",
+    dashboard: "Oggi", sales: "Lead", bookings: "Calendario", contacts: "Clienti",
+    finance: "Soldi", marketing: "Marketing", settings: "Impostazioni",
   },
   common: {
     save: "Salva", cancel: "Annulla", create: "Crea", edit: "Modifica", delete: "Elimina", archive: "Archivia",
@@ -22,7 +22,7 @@ export const it = {
   },
   roles: { owner: "Titolare", admin: "Amministratore", marketing: "Marketing", staff: "Staff" },
   contacts: {
-    note: "Note", list: "Elenco", board: "Bacheca", title: "Contatti", people: "Persone", companies: "Aziende", new: "Nuovo contatto", newCompany: "Nuova azienda",
+    note: "Note", list: "Elenco", board: "Bacheca", title: "Clienti", people: "Persone", companies: "Aziende", new: "Nuovo cliente", newCompany: "Nuova azienda",
     empty: "Nessun contatto trovato.", emptyHint: "Aggiungi il primo contatto o importa un file CSV.",
     firstName: "Nome", lastName: "Cognome", email: "Email", phone: "Telefono", city: "Città", country: "Paese",
     jobTitle: "Ruolo", companyName: "Nome azienda", kind: "Tipo", lifecycle: "Stato", source: "Origine", sourceDetail: "Dettaglio origine",
@@ -88,12 +88,12 @@ export const it = {
   channels: { email: "Email", phone: "Telefono", whatsapp: "WhatsApp" },
   dashboard: {
     title: "Panoramica", subtitle: "Un colpo d'occhio sull'attività.",
-    revenueMonth: "Incassato nel mese (IVA esclusa)", bookingsToday: "Prenotazioni di oggi", openOpps: "Trattative aperte", newThisMonth: "Nuovi contatti nel mese",
+    revenueMonth: "Incassato nel mese (IVA inclusa)", bookingsToday: "Prenotazioni di oggi", openOpps: "Trattative aperte", newThisMonth: "Nuovi contatti nel mese",
     upcoming: "Prossime prenotazioni", upcomingEmpty: "Nessuna prenotazione in programma.", tasks: "Le mie attività", tasksEmpty: "Nessuna attività in scadenza.", tasksAll: "Vedi tutte",
     recent: "Ultimi contatti", recentEmpty: "Nessun contatto ancora.", payments: "Ultimi pagamenti", paymentsEmpty: "Nessun pagamento registrato.", overdueCount: "in ritardo", pipelineValue: "valore",
   },
   bookingsPage: {
-    title: "Prenotazioni", new: "Nuova prenotazione", edit: "Modifica prenotazione", sourceWebsite: "Sito", sourceManual: "Manuale", details: "Dettagli", customerData: "Dati inseriti dal cliente",
+    title: "Calendario", new: "Nuova prenotazione", edit: "Modifica prenotazione", sourceWebsite: "Sito", sourceManual: "Manuale", details: "Dettagli", customerData: "Dati inseriti dal cliente",
     startsAt: "Inizio", duration: "Durata (minuti)", participants: "Partecipanti", serviceField: "Servizio", resourceField: "Simulatore", totalField: "Totale (€)", paidNow: "Acconto / pagato ora (€)",
     statusField: "Stato", staffNotes: "Note interne", customerNotes: "Richieste del cliente", paidByPlatform: "Pagato online", recordedPayments: "Pagamenti registrati in sede", residual: "Residuo",
     overlapWarning: "Il simulatore risulta già occupato in quell'orario da un'altra prenotazione. Se è voluto, conferma.", saveAnyway: "Salva comunque", paidTooHigh: "L'importo versato supera il totale",
@@ -112,7 +112,7 @@ export const it = {
   bookingStatus: { pending: "In attesa", confirmed: "Confermata", completed: "Completata", cancelled: "Annullata", no_show: "Non presentato" },
   paymentStatus: { unpaid: "Non pagata", partially_paid: "Pagata in parte", paid: "Pagata", partially_refunded: "Rimborsata in parte", refunded: "Rimborsata", failed: "Pagamento fallito" },
   settings: {
-    title: "Impostazioni", users: "Utenti", integrations: "Integrazioni", data: "Dati", pipelines: "Pipeline", services: "Servizi", categories: "Categorie",
+    title: "Impostazioni", general: "Regole", users: "Utenti", integrations: "Integrazioni", data: "Dati", pipelines: "Pipeline", services: "Servizi", categories: "Categorie",
     invite: "Invita utente", inviteEmail: "Email del collaboratore", inviteSent: "Invito inviato.", name: "Nome", role: "Ruolo", active: "Attivo",
     deactivate: "Disattiva", deactivated: "Disattivato", activate: "Riattiva", onlyOwner: "Solo il titolare può gestire gli utenti.",
     lastOwner: "Deve restare almeno un titolare attivo.", adminKeyMissing: "Chiave di servizio non configurata: impossibile invitare utenti.",
@@ -130,12 +130,12 @@ export const it = {
     importNoMapping: "Associa almeno nome o cognome.",
   },
   sales: {
-    title: "Vendite", pipeline: "Pipeline", tasks: "Da fare", tasksHint: "Ricontatti e promemoria legati ai lead. Si aggiungono anche dalla scheda di ogni lead.", created: "Creata il", newType: "+ Nuovo tipo…", kanban: "Bacheca", list: "Elenco", kind: "Tipo", kinds: { event: "Eventi", individual: "Individui" }, newOpp: "Nuovo evento", duplicate: "Duplica", initialStage: "Fase iniziale",
+    title: "Lead", pipeline: "Pipeline", tasks: "Da fare", tasksHint: "Ricontatti e promemoria legati ai lead. Si aggiungono anche dalla scheda di ogni lead.", created: "Creata il", newType: "+ Nuovo tipo…", kanban: "Bacheca", list: "Elenco", kind: "Tipo", kinds: { event: "Eventi", individual: "Individui" }, newOpp: "Nuovo lead", duplicate: "Duplica", initialStage: "Fase iniziale",
         fromBooking: "Da prenotazione", closeTitle: "Segna come prenotato", closeBody: "Conferma il valore totale e, se c'è già, il primo incasso. Altri incassi si aggiungono dalla scheda.", closeBodyNoPay: "Conferma il valore totale. Gli incassi li registra chi gestisce le finanze.",
     closeTotal: "Valore totale (€)", closeCollected: "Incassato finora (€)", closePaidOn: "Data incasso", closeMethod: "Metodo", closeConfirm: "Conferma", paid: "incassati", closePaymentFailed: "Scheda chiusa, ma l'incasso non è stato registrato: aggiungilo dal tab Pagamenti.",
-    name: "Nome trattativa", stage: "Fase", value: "Valore", agreed: "Valore concordato", probability: "Probabilità (%)",
+    name: "Titolo (facoltativo)", stage: "Fase", value: "Valore", agreed: "Valore concordato", probability: "Probabilità (%)",
     closeDate: "Chiusura prevista", eventDate: "Data evento", attendees: "Partecipanti", eventType: "Tipo di evento", owner: "Responsabile",
-    contact: "Contatto", company: "Azienda", noContact: "Nessun contatto", open: "Aperte", pipelineValue: "Valore in corso (IVA esclusa)", empty: "Nessuna trattativa.",
+    contact: "Contatto", company: "Azienda", noContact: "Nessun contatto", open: "Aperte", pipelineValue: "Valore in corso (IVA inclusa)", empty: "Nessuna trattativa.",
     emptyHint: "Crea la prima trattativa per iniziare a seguirla.", move: "Sposta in", lostTitle: "Perché non è interessato?", lostReason: "Motivo",
     lostReasons: ["Prezzo", "Data non disponibile", "Ha scelto un concorrente", "Nessuna risposta", "Evento annullato", "Altro"],
     markLost: "Segna come non interessato", total: "Totale", collected: "Incassato", outstanding: "Da incassare",
@@ -144,7 +144,7 @@ export const it = {
     deleteTitle: "Eliminare la trattativa?", deleteBody: "Verranno eliminati anche note, documenti e attività collegati. L'operazione non è reversibile.",
     daysOpen: "giorni", cycle: "Durata", sourceLabel: "Origine", summary: "Riepilogo", cardNoValue: "—",
   },
-  money: { included: "IVA inclusa", needValue: "Inserisci prima il valore.", net: "netto", vat: "IVA", total: "Totale IVA inclusa", restore: "Ripristina IVA automatica" },
+  money: { ofWhich: "di cui IVA", netLabel: "Netto", included: "IVA inclusa", needValue: "Inserisci prima il valore.", net: "netto", vat: "IVA", total: "Totale IVA inclusa", restore: "Ripristina IVA automatica" },
   updates: { title: "Aggiornamenti", placeholder: "Cosa è successo? (chiamata, messaggio, visita, risposta del cliente…)", date: "Data", add: "Registra", empty: "Nessun aggiornamento registrato." },
   tasks: {
     title: "Da fare", new: "Nuova attività", titleField: "Cosa fare", due: "Scadenza", priority: "Priorità", assignee: "Assegnata a", link: "Collegata a",
@@ -156,8 +156,8 @@ export const it = {
     stripeTitle: "Incassi Stripe", stripeHint: "Totale = incassato − commissioni Stripe − IVA. Dati al netto dei rimborsi.",
     stripeMissingFee: "Commissione non nota per {n} incassi (serve STRIPE_SECRET_KEY).",
     stripe: { collected: "Totale incassato", fee: "Commissioni Stripe", vat: "IVA", total: "Totale" },
-    title: "Finanze", tabs: { summary: "Riepilogo", payments: "Pagamenti", expenses: "Spese" },
-    collected: "Incassato", collectedNet: "Incassato (IVA esclusa)", vat: "IVA", refunds: "Rimborsi", avgTicket: "Scontrino medio", count: "Incassi",
+    title: "Soldi", tabs: { summary: "Riepilogo", payments: "Incassi", expenses: "Spese" },
+    collected: "Incassato", collectedGross: "Incassato (IVA inclusa)", collectedNet: "Incassato (IVA esclusa)", vat: "IVA", refunds: "Rimborsi", avgTicket: "Scontrino medio", count: "Incassi",
     byMethod: "Per metodo di pagamento", outstanding: "Da incassare", outstandingHint: "Trattative acquisite e prenotazioni con un residuo.",
     nothingOutstanding: "Nessun importo in sospeso.", expensesTotal: "Spese (IVA esclusa)", margin: "Margine di contribuzione stimato",
     marginHint: "Incassato IVA esclusa meno spese IVA escluse. Non è l'utile contabile.", trend: "Incassato per mese (IVA esclusa)",
@@ -169,7 +169,7 @@ export const it = {
     duplicateTitle: "Possibile pagamento duplicato", duplicateBody: "Esiste già un pagamento con lo stesso importo per questo cliente nelle ultime 24 ore. Se è lo stesso incasso (ad esempio già arrivato da Stripe) non registrarlo di nuovo.",
     registerAnyway: "Registralo comunque", stripeNote: "I pagamenti Stripe compariranno qui appena Stripe sarà collegato; non registrarli a mano.",
     methods: { cash: "Contanti", card_pos: "Carta in sede", bank_transfer: "Bonifico", gift_card: "Gift card", stripe: "Stripe", other: "Altro" },
-    newExpense: "Nuova spesa", date: "Data", supplier: "Fornitore", category: "Categoria", description: "Descrizione", netAmount: "Imponibile (€)", vatAmount: "IVA (€)", totalLabel: "Totale",
+    newExpense: "Nuova spesa", date: "Data", supplier: "Fornitore", category: "Categoria", description: "Descrizione", netAmount: "Imponibile (€)", vatAmount: "IVA (€)", expenseAmount: "Spesa", event: "Evento / cliente", generalExpense: "Spesa generale", totalLabel: "Totale",
     status: "Stato", paid: "Pagata", unpaid: "Da pagare", document: "Link documento", emptyExpenses: "Nessuna spesa registrata.", emptyExpensesHint: "Registra affitto, forniture e altri costi per calcolare il margine.",
     fixed: "Fissa", variable: "Variabile", expensesByCategory: "Spese per categoria", markPaid: "Segna come pagata", noCategory: "Senza categoria",
     items: "voci in sospeso", notes: "Note", refundTooHigh: "Il rimborso supera l'importo ancora rimborsabile", stripeSoon: "In attesa di Stripe", viewOnlyAdmin: "Le finanze sono riservate a titolare e amministratore.",

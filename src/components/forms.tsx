@@ -1,12 +1,12 @@
 "use client";
 import { useActionState, useEffect, useRef } from "react";
 import { Modal } from "@/components/ui/dialog";
-import { Field, Input, Select, Textarea, type ButtonVariant } from "@/components/ui";
+import { Field, Input, Textarea, type ButtonVariant } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { ContactForm, CompanyForm } from "@/components/entity-form";
 import { createContact, updateContact } from "@/lib/actions/contacts";
 import { createCompany, updateCompany } from "@/lib/actions/companies";
-import { addDocument, addNote, addQuote, recordConsent } from "@/lib/actions/related";
+import { addDocument, addNote } from "@/lib/actions/related";
 import { t } from "@/lib/i18n/it";
 import type { ActionState } from "@/lib/actions/shared";
 import type { Company, Contact } from "@/lib/types";
@@ -14,8 +14,8 @@ import type { Company, Contact } from "@/lib/types";
 type Action = (prev: ActionState | null, fd: FormData) => Promise<ActionState>;
 type Parent = { contact_id: string } | { company_id: string } | { opportunity_id: string };
 
-export const NewContactButton = () => (
-  <Modal trigger={t.contacts.new} title={t.contacts.new}><ContactForm action={createContact} /></Modal>
+export const NewContactButton = ({ menu }: { menu?: boolean }) => (
+  <Modal trigger={t.contacts.new} title={t.contacts.new} menu={menu}><ContactForm action={createContact} /></Modal>
 );
 export const NewCompanyButton = () => (
   <Modal trigger={t.contacts.newCompany} title={t.contacts.newCompany}><CompanyForm action={createCompany} /></Modal>
@@ -68,42 +68,6 @@ export function NoteForm({ parent }: { parent: Parent }) {
   );
 }
 
-/** Registra un aggiornamento (chiamata, messaggio, visita…) con la data in cui è avvenuto. */
-export function UpdateForm({ parent, today }: { parent: Parent; today: string }) {
-  return (
-    <ResettingForm action={addNote.bind(null, parent)}>
-      {(s) => (
-        <>
-          <Textarea name="body" placeholder={t.updates.placeholder} aria-label={t.updates.title} required />
-          {s?.fieldErrors?.body && <span className="block text-xs text-brand">{s.fieldErrors.body}</span>}
-          <div className="flex items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-sm text-muted">{t.updates.date}
-              <Input name="date" type="date" defaultValue={today} max={today} className="h-8 w-40 text-sm" aria-label={t.updates.date} />
-            </label>
-            <SubmitButton size="sm">{t.updates.add}</SubmitButton>
-          </div>
-          {s?.fieldErrors?.date && <span className="block text-xs text-brand">{s.fieldErrors.date}</span>}
-        </>
-      )}
-    </ResettingForm>
-  );
-}
-
-export function QuoteForm({ opportunityId }: { opportunityId: string }) {
-  return (
-    <ResettingForm action={addQuote.bind(null, opportunityId)}>
-      {(s) => (
-        <div className="flex flex-wrap items-start gap-2">
-          <div className="min-w-0 flex-1 basis-56"><Input name="url" type="url" placeholder={t.quotes.url} aria-label={t.quotes.url} required />
-            {s?.fieldErrors?.url && <span className="mt-1 block text-xs text-brand">{s.fieldErrors.url}</span>}</div>
-          <div className="w-44"><Input name="title" placeholder={t.quotes.label} aria-label={t.quotes.label} maxLength={150} /></div>
-          <SubmitButton variant="secondary">{t.quotes.add}</SubmitButton>
-        </div>
-      )}
-    </ResettingForm>
-  );
-}
-
 export function DocumentForm({ parent }: { parent: Parent }) {
   return (
     <Modal trigger={t.documents.add} variant="secondary" title={t.documents.add} description={t.documents.hint}>
@@ -137,23 +101,3 @@ function ResettingFormClose({ action, close, children }: { action: Action; close
   );
 }
 
-export function ConsentForm({ contactId }: { contactId: string }) {
-  return (
-    <ResettingForm action={recordConsent.bind(null, contactId)}>
-      {(s) => (
-        <>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t.consents.channel}>
-              <Select name="channel">{Object.entries(t.consents.channels).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
-            </Field>
-            <Field label={t.consents.status}>
-              <Select name="status"><option value="granted">{t.consents.granted}</option><option value="withdrawn">{t.consents.withdrawn}</option></Select>
-            </Field>
-          </div>
-          <Field label={t.consents.evidence} error={s?.fieldErrors?.evidence}><Input name="evidence" placeholder="Es. modulo sito del 18/11/2026" /></Field>
-          <div className="flex justify-end"><SubmitButton>{t.consents.record}</SubmitButton></div>
-        </>
-      )}
-    </ResettingForm>
-  );
-}

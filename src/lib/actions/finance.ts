@@ -19,11 +19,11 @@ const paymentSchema = z.object({
   amount_vat: euroField,
   reference: z.string().max(200).optional(),
   notes: z.string().max(1000).optional(),
-  contact_id: uuid, opportunity_id: uuid, booking_id: uuid, service_id: uuid,
+  contact_id: uuid, opportunity_id: uuid, booking_id: uuid,
 });
 
 function refresh(contactId?: string, opportunityId?: string) {
-  revalidatePath("/finance"); revalidatePath("/dashboard"); revalidatePath("/analytics");
+  revalidatePath("/finance"); revalidatePath("/dashboard"); revalidatePath("/sales");
   if (contactId) revalidatePath(`/contacts/${contactId}`);
   if (opportunityId) revalidatePath(`/sales/${opportunityId}`);
 }
@@ -39,6 +39,12 @@ export async function recordPayment(_: ActionState | null, fd: FormData): Promis
   if (!paidAt) return { fieldErrors: { paid_at: t.validation.date } };
   const supabase = await createClient();
 
+  // L'incasso di un evento è anche del suo referente.
+  if (d.opportunity_id && !d.contact_id) {
+    const { data } = await supabase.from("opportunities").select("contact_id").eq("id", d.opportunity_id).maybeSingle();
+    d.contact_id = data?.contact_id ?? undefined;
+  }
+
   // Avviso duplicati: stesso importo, stesso cliente o prenotazione, entro 24 ore. Il Stripe/POS potrebbe averlo già registrato.
   if (fd.get("confirm") !== "1" && (d.contact_id || d.booking_id)) {
     const from = new Date(paidAt.getTime() - 24 * 3600_000).toISOString();
@@ -51,7 +57,7 @@ export async function recordPayment(_: ActionState | null, fd: FormData): Promis
   const { error } = await supabase.from("payments").insert({
     kind: "payment", amount_cents: gross, method: d.method, paid_at: paidAt.toISOString(), vat_rate: vatRateOf(d.amount!, d.amount_vat),
     reference: d.reference ?? null, notes: d.notes ?? null, contact_id: d.contact_id ?? null, opportunity_id: d.opportunity_id ?? null,
-    booking_id: d.booking_id ?? null, service_id: d.service_id ?? null, recorded_by: me.id,
+    booking_id: d.booking_id ?? null, recorded_by: me.id,
   });
   if (error) return errorState();
   if (d.contact_id) await logActivity(supabase, { contact_id: d.contact_id, type: "payment", summary: "Pagamento registrato" });
@@ -83,14 +89,6 @@ export async function recordRefund(paymentId: string, _: ActionState | null, fd:
   return { ok: true };
 }
 
-export async function setReconciled(id: string, value: boolean) {
-  const me = await getProfile();
-  if (!can(me.role, "payments.record")) return;
-  const supabase = await createClient();
-  await supabase.from("payments").update({ reconciled: value }).eq("id", id);
-  revalidatePath("/finance");
-}
-
 // ---------------------------------------------------------------- spese
 const expenseSchema = z.object({
   spent_on: dateField,
@@ -98,27 +96,36 @@ const expenseSchema = z.object({
   category_id: uuid,
   description: z.string().max(500).optional(),
   net: euroField.refine((v) => v !== undefined, { message: t.validation.required }),
-  vat: euroField,
+  net_vat: euroField,
+  opportunity_id: uuid,
   payment_status: z.enum(["paid", "unpaid"]).default("paid"),
-  method: z.enum(["cash", "card_pos", "bank_transfer", "other"]).optional(),
   document_url: z.url({ protocol: /^https?$/, message: t.validation.url }).max(1000).optional(),
-  notes: z.string().max(1000).optional(),
 });
 
-export async function createExpense(_: ActionState | null, fd: FormData): Promise<ActionState> {
+function expenseRow(d: z.output<typeof expenseSchema>) {
+  return {
+    ...(d.spent_on ? { spent_on: d.spent_on } : {}), supplier: d.supplier ?? null, category_id: d.category_id ?? null, description: d.description ?? null,
+    net_cents: d.net!, vat_cents: d.net_vat ?? 0, payment_status: d.payment_status, opportunity_id: d.opportunity_id ?? null,
+    document_url: d.document_url ?? null,
+  };
+}
+
+function refreshExpenses(opportunityId?: string) {
+  revalidatePath("/finance"); revalidatePath("/dashboard");
+  if (opportunityId) revalidatePath(`/sales/${opportunityId}`);
+}
+
+/** Crea (id assente) o modifica una spesa. */
+export async function saveExpense(id: string | null, _: ActionState | null, fd: FormData): Promise<ActionState> {
   const me = await getProfile();
   if (!can(me.role, "payments.record")) return errorState(t.common.notAllowed);
   const parsed = parseForm(expenseSchema, fd);
   if (parsed.fieldErrors) return { fieldErrors: parsed.fieldErrors };
-  const d = parsed.data;
   const supabase = await createClient();
-  const { error } = await supabase.from("expenses").insert({
-    spent_on: d.spent_on ?? undefined, supplier: d.supplier ?? null, category_id: d.category_id ?? null, description: d.description ?? null,
-    net_cents: d.net, vat_cents: d.vat ?? 0, payment_status: d.payment_status, method: d.method ?? null,
-    document_url: d.document_url ?? null, notes: d.notes ?? null,
-  });
+  const row = expenseRow(parsed.data);
+  const { error } = id ? await supabase.from("expenses").update(row).eq("id", id) : await supabase.from("expenses").insert(row);
   if (error) return errorState();
-  revalidatePath("/finance"); revalidatePath("/analytics");
+  refreshExpenses(parsed.data.opportunity_id);
   return { ok: true };
 }
 
@@ -127,7 +134,7 @@ export async function setExpensePaid(id: string) {
   if (!can(me.role, "payments.record")) return;
   const supabase = await createClient();
   await supabase.from("expenses").update({ payment_status: "paid" }).eq("id", id);
-  revalidatePath("/finance");
+  refreshExpenses();
 }
 
 export async function deleteExpense(id: string) {
@@ -135,5 +142,5 @@ export async function deleteExpense(id: string) {
   if (!can(me.role, "payments.record")) return;
   const supabase = await createClient();
   await supabase.from("expenses").delete().eq("id", id);
-  revalidatePath("/finance");
+  refreshExpenses();
 }

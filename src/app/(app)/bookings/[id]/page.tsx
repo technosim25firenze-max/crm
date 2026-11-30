@@ -4,12 +4,11 @@ import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { ActionMenu, menuItemClass } from "@/components/action-menu";
-import { Badge, Card, EmptyState, PageHeader, Textarea } from "@/components/ui";
+import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
 import { ConfirmButton } from "@/components/forms";
 import { CreateFromBookingButton, EditBookingButton, LinkContactButton } from "@/components/booking-forms";
 import { RecordPaymentButton } from "@/components/finance-forms";
-import { SubmitButton } from "@/components/submit-button";
-import { deleteManualBooking, saveStaffNotes, setBookingStatus } from "@/lib/actions/bookings";
+import { deleteManualBooking, setBookingStatus } from "@/lib/actions/bookings";
 import { loadBookingFormData } from "@/lib/booking-data";
 import { bookingOutstandingCents } from "@/lib/finance";
 import { formatDateTime, formatEuro, toRomeLocalInput } from "@/lib/format";
@@ -32,7 +31,6 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
   const manage = can(me.role, "bookings.manage");
   const form = await loadBookingFormData(supabase);
   const { data: pays } = finance ? await supabase.from("payments").select("id,kind,amount_cents,method,paid_at,source,reference").eq("booking_id", id).order("paid_at", { ascending: false }) : { data: null };
-  const { data: services } = finance ? await supabase.from("services").select("id,name,vat_rate").eq("active", true).order("name") : { data: null };
 
   const manualNet = (pays ?? []).filter((p) => p.source === "manual").reduce((a, p) => a + (p.kind === "refund" ? -1 : 1) * p.amount_cents, 0);
   const declared = manual ? 0 : b.paid_cents;
@@ -46,8 +44,8 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
     <>
       <PageHeader back={{ href: "/bookings", label: t.bookingsPage.title }} title={`${title}${b.booking_number ? ` · ${t.bookingsPage.number}${b.booking_number}` : ""}`}
         actions={<>
-          {finance && <RecordPaymentButton variant="secondary" services={(services ?? []).map((s) => ({ ...s, vat_rate: Number(s.vat_rate) }))}
-            preset={{ noVat: true, booking_id: id, contact: contact ? { id: contact.id, name: contact.display_name } : null, amount: residual > 0 ? (residual / 100).toFixed(2).replace(".", ",") : undefined }} />}
+          {finance && <RecordPaymentButton variant="secondary"
+            preset={{ booking_id: id, contact: contact ? { id: contact.id, name: contact.display_name } : null, amount: residual > 0 ? (residual / 100).toFixed(2).replace(".", ",") : undefined }} />}
           {manual && manage && (
             <EditBookingButton {...form} canPay={finance} def={{ id, service_name: b.service_name, resource_name: b.resource_name, starts_local: toRomeLocalInput(new Date(b.starts_at)), duration: minutes,
               participants: b.participants, total: splitStored(b.total_cents, b.vat_cents).net, total_vat: splitStored(b.total_cents, b.vat_cents).vat, status: b.status === "cancelled" ? "confirmed" : b.status, notes: b.notes, staff_notes: b.staff_notes }} />
@@ -77,9 +75,9 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
             <h2 className="mb-1 text-sm font-semibold">{t.bookingsPage.details}</h2>
             <dl>
               <Row label={t.sales.contact}>
-                {contact ? <span className="inline-flex items-center gap-2"><Link className="underline" href={`/contacts/${contact.id}`}>{contact.display_name}</Link>{manage && <LinkContactButton entity="booking" id={id} label={t.contacts.changeContact} variant="ghost" />}</span>
+                {contact ? <span className="inline-flex items-center gap-2"><Link className="underline" href={`/contacts/${contact.id}`}>{contact.display_name}</Link>{manage && <LinkContactButton id={id} label={t.contacts.changeContact} variant="ghost" />}</span>
                   : <span className="inline-flex flex-wrap items-center justify-end gap-2"><span className="text-muted">{b.customer_name ?? t.contacts.notLinked}</span>
-                    <LinkContactButton entity="booking" id={id} suggest={b.customer_email ?? b.customer_name ?? undefined}
+                    <LinkContactButton id={id} suggest={b.customer_email ?? b.customer_name ?? undefined}
                       seed={{ first_name: b.customer_name?.split(" ")[0], last_name: b.customer_name?.split(" ").slice(1).join(" "), email: b.customer_email ?? undefined, phone: b.customer_phone ?? undefined }} />
                     {!manual && <CreateFromBookingButton bookingId={id} />}</span>}
               </Row>
@@ -111,12 +109,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
           </Card>
         </div>
         <div className="space-y-4">
-          {manage && (
-            <Card className="p-4">
-              <h2 className="mb-2 text-sm font-semibold">{t.bookingsPage.staffNotes}</h2>
-              <form action={saveStaffNotes.bind(null, id)} className="space-y-2"><Textarea name="staff_notes" defaultValue={b.staff_notes ?? ""} /><SubmitButton variant="secondary" size="sm">{t.common.save}</SubmitButton></form>
-            </Card>
-          )}
+          {b.staff_notes && <Card className="p-4"><h2 className="mb-2 text-sm font-semibold">{t.bookingsPage.staffNotes}</h2><p className="whitespace-pre-wrap text-sm">{b.staff_notes}</p></Card>}
           {!manual && Object.keys(attr).length > 0 && (
             <Card className="p-4">
               <h2 className="mb-1 text-sm font-semibold">{t.bookingsPage.attribution}</h2>

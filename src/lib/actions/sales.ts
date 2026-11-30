@@ -1,20 +1,20 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { cleanSearch } from "@/lib/search";
-import { normalizePhone } from "@/lib/phone";
+import { findContacts } from "@/lib/search-data";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { t } from "@/lib/i18n/it";
-import { romeLocalToUtc } from "@/lib/format";
+import { romeDayKey, romeLocalToUtc } from "@/lib/format";
 import { dateField, euroField, grossCents, intField, uuid, vatRateOf } from "./fields";
-import { autoVatCents, DEFAULT_VAT_RATE } from "@/lib/money";
+import { leadVat } from "@/lib/money";
 import { resolveContact } from "./contact-link";
 import { resolveCompany } from "./company-link";
-import { PIPELINE_KIND, parseKind, type OppKind } from "@/lib/pipelines";
+import { PIPELINE_KIND, TOUCH_KINDS, parseKind, type OppKind } from "@/lib/pipelines";
 import { normalizeSource } from "@/lib/sources";
+import { CHANNEL_KEYS, sourceForChannel } from "@/lib/channels";
 import { errorState, logActivity, parseForm, type ActionState } from "./shared";
 
 const text = (n = 200) => z.string().max(n, t.validation.tooLong).optional();
@@ -22,20 +22,32 @@ const text = (n = 200) => z.string().max(n, t.validation.tooLong).optional();
 const METHODS = ["cash", "card_pos", "bank_transfer", "gift_card", "other"] as const;
 
 const oppSchema = z.object({
-  name: z.string().min(1, t.validation.required).max(200, t.validation.tooLong),
+  name: z.string().max(200, t.validation.tooLong).optional(),
   contact_id: uuid, company_id: uuid,
   expected_value: euroField, expected_value_vat: euroField, attendees: intField(1, 100000),
   event_date: dateField, event_type: text(100),
   source: z.enum(t.sourceOptions).optional(),
-  owner_id: uuid, stage_id: uuid, kind: z.enum(["event", "individual"]).default("event"),
+  stage_id: uuid, kind: z.enum(["event", "individual"]).default("event"),
+  channel: z.enum(CHANNEL_KEYS).optional(), location: text(200),
+  catering_mode: z.enum(["none", "included", "separate"]).default("none"), catering: euroField,
 });
 
-function toRow(d: z.output<typeof oppSchema>) {
+/** Titolo lasciato vuoto: azienda, altrimenti referente, altrimenti tipo di evento. */
+async function autoName(supabase: Awaited<ReturnType<typeof createClient>>, d: z.output<typeof oppSchema>): Promise<string> {
+  if (d.name) return d.name;
+  if (d.company_id) { const { data } = await supabase.from("companies").select("name").eq("id", d.company_id).maybeSingle(); if (data?.name) return data.name; }
+  if (d.contact_id) { const { data } = await supabase.from("contacts").select("display_name").eq("id", d.contact_id).maybeSingle(); if (data?.display_name) return data.display_name; }
+  return d.event_type || "Nuovo lead";
+}
+
+function toRow(d: z.output<typeof oppSchema> & { name: string }) {
   return {
     name: d.name, kind: d.kind, contact_id: d.contact_id ?? null, company_id: d.company_id ?? null,
     expected_value_cents: grossCents(d.expected_value, d.expected_value_vat) ?? null,
     vat_cents: d.expected_value === undefined ? null : d.expected_value_vat ?? 0, attendees: d.attendees ?? null,
     event_date: d.event_date ?? null, event_type: d.event_type ?? null,
+    channel: d.channel ?? null, location: d.location ?? null,
+    catering_mode: d.catering_mode, catering_cents: d.catering_mode === "none" ? null : d.catering ?? null,
     ...(d.source ? { source: d.source } : {}), // assente (creazione): resta quella del contatto
   };
 }
@@ -56,11 +68,18 @@ export async function createOpportunity(_: ActionState | null, fd: FormData): Pr
     ? await supabase.from("pipeline_stages").select("id,kind").eq("id", parsed.data.stage_id).eq("pipeline_id", pipe.id).maybeSingle()
     : await supabase.from("pipeline_stages").select("id,kind").eq("pipeline_id", pipe.id).eq("kind", "open").order("position").limit(1).single();
   if (!first) return errorState();
-  const source = normalizeSource(parsed.data.contact_id
+  // Origine scelta nel modulo, altrimenti quella del contatto. Un contatto appena creato la eredita.
+  const chosen = parsed.data.source ?? sourceForChannel(parsed.data.channel);
+  const source = chosen ?? normalizeSource(parsed.data.contact_id
     ? (await supabase.from("contacts").select("source").eq("id", parsed.data.contact_id).single()).data?.source : null);
+  if (chosen && contact.id && !contact.reused && !fd.get("contact_id")) await supabase.from("contacts").update({ source }).eq("id", contact.id);
+  // Azienda e referente scelti insieme restano collegati (il collegamento già esistente non è un errore).
+  if (parsed.data.company_id && parsed.data.contact_id)
+    await supabase.from("company_contacts").upsert({ company_id: parsed.data.company_id, contact_id: parsed.data.contact_id }, { onConflict: "company_id,contact_id", ignoreDuplicates: true });
+  const name = await autoName(supabase, parsed.data);
   const { data, error } = await supabase.from("opportunities")
     .insert({
-      ...toRow(parsed.data), pipeline_id: pipe.id, stage_id: first.id, source,
+      ...toRow({ ...parsed.data, name }), pipeline_id: pipe.id, stage_id: first.id, source,
       // Creata direttamente in "Prenotato": il valore indicato è quello concordato. In "Non interessato": motivo generico.
       ...(first.kind === "won" && parsed.data.expected_value != null ? { agreed_value_cents: grossCents(parsed.data.expected_value, parsed.data.expected_value_vat) } : {}),
       ...(first.kind === "lost" ? { lost_reason: t.sales.lostReasons[t.sales.lostReasons.length - 1] } : {}),
@@ -68,7 +87,7 @@ export async function createOpportunity(_: ActionState | null, fd: FormData): Pr
   if (error || !data) return errorState();
   await logActivity(supabase, { opportunity_id: data.id, type: "created", summary: "Lead creato" });
   revalidatePath("/sales");
-  return { ok: true };
+  return { ok: true, id: data.id };
 }
 
 /** Durata in ore ("2", "2,5") → minuti. */
@@ -102,6 +121,9 @@ const FIELD_SCHEMAS = {
   source: z.enum(t.sourceOptions).optional(),
   kind: z.enum(["event", "individual"]).optional(),
   vat: euroField,
+  channel: z.enum(CHANNEL_KEYS).optional(), location: text(200),
+  catering_mode: z.enum(["none", "included", "separate"]).optional(), catering: euroField,
+  marketing_fee: z.enum(["yes", "no"]).optional(),
 } as const;
 export type OppField = keyof typeof FIELD_SCHEMAS;
 
@@ -115,26 +137,27 @@ export async function updateOpportunityField(id: string, field: OppField, raw: s
   const supabase = await createClient();
   const row: Record<string, unknown> = {};
   if (field === "expected_value" || field === "vat") {
-    // Valore = netto (la nostra parte); l'IVA si aggiunge (22% in automatico finché non è stata modificata) e si memorizza il lordo.
-    const { data: cur } = await supabase.from("opportunities").select("agreed_value_cents,expected_value_cents,vat_cents,kind").eq("id", id).single();
-    const rate = cur?.kind === "individual" ? 0 : DEFAULT_VAT_RATE; // individui: IVA 0 di default
+    // Valore = totale IVA inclusa; l'IVA è il 22% del valore finché non viene scritta a mano (vedi leadVat).
+    const { data: cur } = await supabase.from("opportunities").select("agreed_value_cents,expected_value_cents,vat_cents").eq("id", id).single();
     const grossNow = cur?.agreed_value_cents ?? cur?.expected_value_cents ?? null;
     const vatNow = cur?.vat_cents ?? 0;
-    const netNow = grossNow != null ? grossNow - vatNow : null;
-    let net: number | null, vat: number | null;
+    let gross: number | null, vat: number | null;
     if (field === "expected_value") {
-      net = (v as number | null);
-      vat = net == null ? null : netNow == null || vatNow === autoVatCents(netNow, rate) ? autoVatCents(net, rate) : vatNow;
+      gross = v as number | null;
+      vat = gross == null ? null : leadVat(gross, { gross: grossNow, vat: vatNow });
     } else {
-      if (netNow == null) return { error: t.money.needValue };
-      net = netNow; vat = (v as number | null) ?? 0;
+      if (grossNow == null) return { error: t.money.needValue };
+      gross = grossNow; vat = (v as number | null) ?? 0;
+      if (vat > grossNow) return { error: t.validation.amount };
     }
-    const gross = net == null ? null : net + (vat ?? 0);
     row.expected_value_cents = gross; row.vat_cents = vat;
     if (cur?.agreed_value_cents != null && gross != null) row.agreed_value_cents = gross;
   } else if (field === "kind") return moveToKind(supabase, id, parseKind(v));
   else if (field === "duration") row.duration_minutes = v;
   else if (field === "source") row.source = v ?? "unknown";
+  else if (field === "catering_mode") { row.catering_mode = v ?? "none"; if (!v || v === "none") row.catering_cents = null; }
+  else if (field === "catering") row.catering_cents = v;
+  else if (field === "marketing_fee") row.marketing_fee = v === null ? null : v === "yes";
   else row[field] = v;
   const { error } = await supabase.from("opportunities").update(row).eq("id", id);
   if (error) return errorState();
@@ -149,7 +172,7 @@ export async function updateOpportunity(id: string, _: ActionState | null, fd: F
   const company = await resolveCompany(supabase, fd);
   if (company.error) return errorState(company.error);
   if (company.id) parsed.data.company_id = company.id;
-  const row: Record<string, unknown> = toRow(parsed.data);
+  const row: Record<string, unknown> = toRow({ ...parsed.data, name: await autoName(supabase, parsed.data) });
   // Un solo "Valore": su una trattativa già chiusa aggiorna anche il valore concordato, che alimenta il residuo da incassare.
   const { data: cur } = await supabase.from("opportunities").select("agreed_value_cents").eq("id", id).single();
   if (cur?.agreed_value_cents != null && parsed.data.expected_value != null) row.agreed_value_cents = row.expected_value_cents;
@@ -252,7 +275,7 @@ export async function listStages(kind: OppKind = "event"): Promise<{ id: string;
 export async function duplicateOpportunity(id: string) {
   const supabase = await createClient();
   const { data: o } = await supabase.from("opportunities")
-    .select("pipeline_id,stage_id,kind,name,contact_id,company_id,owner_id,source,event_type,event_date,attendees,duration_minutes,expected_value_cents,agreed_value_cents,vat_cents,pipeline_stages(kind)").eq("id", id).single();
+    .select("pipeline_id,stage_id,kind,name,contact_id,company_id,owner_id,source,channel,location,catering_mode,catering_cents,marketing_fee,event_type,event_date,attendees,duration_minutes,expected_value_cents,agreed_value_cents,vat_cents,pipeline_stages(kind)").eq("id", id).single();
   if (!o) return;
   let stage = o.stage_id;
   if ((o.pipeline_stages as unknown as { kind: string } | null)?.kind !== "open") {
@@ -262,6 +285,7 @@ export async function duplicateOpportunity(id: string) {
   }
   const { data: copy } = await supabase.from("opportunities").insert({
     pipeline_id: o.pipeline_id, stage_id: stage, name: o.name, contact_id: o.contact_id, company_id: o.company_id, owner_id: o.owner_id, source: normalizeSource(o.source),
+    channel: o.channel, location: o.location, catering_mode: o.catering_mode, catering_cents: o.catering_cents, marketing_fee: o.marketing_fee,
     kind: o.kind, event_type: o.event_type, event_date: o.event_date, attendees: o.attendees, duration_minutes: o.duration_minutes,
     expected_value_cents: o.agreed_value_cents ?? o.expected_value_cents, vat_cents: o.vat_cents,
   }).select("id").single();
@@ -278,18 +302,37 @@ export async function listEventTypes(): Promise<string[]> {
 
 /** Ricerca contatti per i selettori (nome, email, telefono). */
 export async function searchContacts(q: string): Promise<{ id: string; name: string; sub: string }[]> {
-  const term = cleanSearch(q);
+  const found = await findContacts(await createClient(), q);
+  // Senza testo restituisce l'elenco in ordine alfabetico, così il menu non è mai vuoto.
+  return found.slice(0, q.trim() ? 20 : 50).map((c) => ({ id: c.id, name: c.display_name ?? t.contacts.noName, sub: [c.email, c.phone].filter(Boolean).join(" · ") }));
+}
+
+// ---------------------------------------------------------------- contatti dalla scheda del lead
+const touchSchema = z.object({
+  kind: z.enum(TOUCH_KINDS), body: z.string().max(5000, t.validation.tooLong).optional(), date: dateField, follow_up: dateField,
+});
+
+/** Registra cosa è successo (nota con tipo e data) e, se richiesto, programma il ricontatto. */
+export async function logTouch(opportunityId: string, _: ActionState | null, fd: FormData): Promise<ActionState> {
+  const parsed = parseForm(touchSchema, fd);
+  if (parsed.fieldErrors) return { fieldErrors: parsed.fieldErrors };
+  const d = parsed.data;
+  if (d.kind === "Nota" && !d.body) return { fieldErrors: { body: t.validation.required } };
+  const me = await getProfile();
   const supabase = await createClient();
-  // Senza testo: l'elenco dei contatti in ordine alfabetico, così il menu non è mai vuoto.
-  if (term.length < 2) {
-    const { data } = await supabase.from("contacts").select("id,display_name,email,phone").is("archived_at", null).order("display_name").limit(50);
-    return (data ?? []).map((c) => ({ id: c.id, name: c.display_name ?? t.contacts.noName, sub: [c.email, c.phone].filter(Boolean).join(" · ") }));
+  // Data diversa da oggi: mezzogiorno di quel giorno (ora di Roma).
+  const today = romeDayKey(new Date());
+  if (d.date && d.date > today) return { fieldErrors: { date: t.validation.date } };
+  const created_at = d.date && d.date !== today ? romeLocalToUtc(`${d.date}T12:00`)?.toISOString() : undefined;
+  const body = d.kind === "Nota" ? d.body! : [d.kind, d.body].filter(Boolean).join(" — ");
+  const { error } = await supabase.from("notes").insert({ opportunity_id: opportunityId, body, author_id: me.id, ...(created_at ? { created_at } : {}) });
+  if (error) return errorState();
+  if (d.follow_up) {
+    const { error: taskError } = await supabase.from("tasks").insert({ opportunity_id: opportunityId, title: "Ricontattare", due_date: d.follow_up, assigned_to: me.id });
+    if (taskError) return errorState("Contatto registrato, ma il ricontatto non è stato programmato.");
   }
-  const parts = [`display_name.ilike.%${term}%`, `email.ilike.%${term}%`];
-  const digits = normalizePhone(term);
-  if (digits && digits.length >= 3) parts.push(`phone_norm.ilike.%${digits}%`);
-  const { data } = await supabase.from("contacts").select("id,display_name,email,phone").is("archived_at", null).or(parts.join(",")).order("display_name").limit(20);
-  return (data ?? []).map((c) => ({ id: c.id, name: c.display_name ?? t.contacts.noName, sub: [c.email, c.phone].filter(Boolean).join(" · ") }));
+  revalidatePath(`/sales/${opportunityId}`); revalidatePath("/sales"); revalidatePath("/dashboard");
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------- attività
@@ -315,6 +358,17 @@ export async function createTask(revalidate: string, _: ActionState | null, fd: 
   return { ok: true };
 }
 
+export async function updateTask(id: string, revalidate: string, _: ActionState | null, fd: FormData): Promise<ActionState> {
+  const parsed = parseForm(taskSchema.pick({ title: true, due_date: true, assigned_to: true }), fd);
+  if (parsed.fieldErrors) return { fieldErrors: parsed.fieldErrors };
+  const supabase = await createClient();
+  const d = parsed.data;
+  const { error } = await supabase.from("tasks").update({ title: d.title, due_date: d.due_date ?? null, ...(d.assigned_to ? { assigned_to: d.assigned_to } : {}) }).eq("id", id);
+  if (error) return errorState();
+  revalidatePath(revalidate); revalidatePath("/sales"); revalidatePath("/dashboard");
+  return { ok: true };
+}
+
 export async function toggleTask(id: string, done: boolean, revalidate: string) {
   const me = await getProfile();
   const supabase = await createClient();
@@ -325,5 +379,5 @@ export async function toggleTask(id: string, done: boolean, revalidate: string) 
 export async function deleteTask(id: string, revalidate: string) {
   const supabase = await createClient();
   await supabase.from("tasks").delete().eq("id", id);
-  revalidatePath(revalidate); revalidatePath("/dashboard");
+  revalidatePath(revalidate); revalidatePath("/dashboard"); revalidatePath("/sales");
 }

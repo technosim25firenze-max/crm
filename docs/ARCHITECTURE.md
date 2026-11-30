@@ -59,9 +59,11 @@ Default minimo privilegio: un nuovo utente è `staff`; il primo utente creato di
 
 ## 5. Rotte
 
-Navigazione (7 voci): Panoramica `/dashboard` · Contatti `/contacts` (schede Persone / Aziende) · Vendite `/sales` · Prenotazioni `/bookings` · Finanze `/finance` · Statistiche `/analytics` · Impostazioni `/settings` (schede Utenti, Integrazioni, Dati).
+Navigazione (7 voci): Oggi `/dashboard` · Lead `/sales` · Calendario `/bookings` · Clienti `/contacts` (schede Persone / Aziende) · Soldi `/finance` · Marketing `/marketing` · Impostazioni `/settings` (Regole, Utenti, Pipeline, Categorie, Integrazioni, Dati).
 
-Dettaglio: `/contacts/[id]`, `/companies/[id]`, `/login`. Le sezioni delle fasi future mostrano uno stato "non ancora attivo" onesto.
+Dettaglio: `/sales/[id]`, `/bookings/[id]`, `/contacts/[id]`, `/companies/[id]`. Route pubbliche: webhook e `/api/unsubscribe` (link firmato).
+
+Regole di calcolo: importi IVA inclusa; totale evento = valore + catering preventivato a parte (`lib/marketing-fee.ts`); compenso marketing maturato sugli incassi (impostazioni in `organization_settings`); risultato = incassato − spese − compenso.
 
 Contratti (Fase 1–2): server actions tipizzate con Zod (`src/lib/actions/*`) che restituiscono `{ ok: true, data } | { ok: false, error }`; unico route handler `GET /api/contacts/export` (CSV, owner/admin). Webhook (`/api/webhooks/stripe`, `/api/webhooks/meta`) nelle fasi 4 e 6, con firma sul body grezzo e idempotenza su `webhook_events.provider_event_id`.
 

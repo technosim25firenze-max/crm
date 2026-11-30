@@ -64,8 +64,6 @@ describe("permessi e formati", () => {
     expect(can(null, "settings.view")).toBe(false);
     expect(can("admin", "payments.record")).toBe(true);
     expect(can("marketing", "payments.record")).toBe(false);
-    expect(can("marketing", "marketing.spend")).toBe(true);
-    expect(can("staff", "marketing.spend")).toBe(false);
     expect(can("staff", "config.manage")).toBe(false);
   });
   it("formatta in italiano", () => {

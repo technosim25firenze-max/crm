@@ -4,7 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { Button, Field, Input, Select } from "@/components/ui";
 import { MoneyVat } from "@/components/money-vat";
-import { DEFAULT_VAT_RATE, splitStored } from "@/lib/money";
+import { splitStored } from "@/lib/money";
 import { closeOpportunity } from "@/lib/actions/sales";
 import { t } from "@/lib/i18n/it";
 
@@ -12,7 +12,7 @@ const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }
 
 /** Chiusura di una scheda come vinta: valore totale + primo incasso (importo e data). */
 export function CloseDealDialog({ target, onClose, onDone }: {
-  target: { id: string; stageId: string; name: string; totalCents: number | null; vatCents?: number | null; individual?: boolean; canPay: boolean } | null;
+  target: { id: string; stageId: string; name: string; totalCents: number | null; vatCents?: number | null; canPay: boolean } | null;
   onClose: () => void;
   onDone: (r: { id: string; stageId: string; totalCents: number; vatCents: number; collectedCents: number }) => void;
 }) {
@@ -33,20 +33,20 @@ export function CloseDealDialog({ target, onClose, onDone }: {
     <Dialog.Root open={!!target} onOpenChange={(o) => { if (!o) { setErrors({}); setError(null); onClose(); } }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] [animation:fade-in_var(--duration)_ease-out]" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-modal border border-border bg-surface p-7 shadow-pop [animation:pop-in_220ms_var(--ease-out)]">
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-modal border border-border bg-popover p-7 shadow-pop [animation:pop-in_220ms_var(--ease-out)]">
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
               <Dialog.Title className="text-lg font-semibold tracking-[-0.01em]">{t.sales.closeTitle}</Dialog.Title>
               <Dialog.Description className="mt-1 text-sm text-muted">{target?.name} · {target?.canPay ? t.sales.closeBody : t.sales.closeBodyNoPay}</Dialog.Description>
             </div>
-            <Dialog.Close aria-label={t.common.close} className="rounded-md p-1 text-muted hover:bg-background"><X size={18} /></Dialog.Close>
+            <Dialog.Close aria-label={t.common.close} className="rounded-md p-1 text-muted hover:bg-hover"><X size={18} /></Dialog.Close>
           </div>
           {target && (
             <form action={submit} key={target.id} className="space-y-4">
-              <MoneyVat rate={target.individual ? 0 : DEFAULT_VAT_RATE} name="total" label={t.sales.closeTotal.replace(" (€)", "")} net={splitStored(target.totalCents, target.vatCents).net} vat={splitStored(target.totalCents, target.vatCents).vat} error={errors.total} required autoFocus />
+              <MoneyVat flat name="total" label={t.sales.closeTotal.replace(" (€)", "")} net={splitStored(target.totalCents, target.vatCents).net} vat={splitStored(target.totalCents, target.vatCents).vat} error={errors.total} required autoFocus />
               {target.canPay && (
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <MoneyVat rate={target.individual ? 0 : DEFAULT_VAT_RATE} className="sm:col-span-2" name="collected" label={t.sales.closeCollected.replace(" (€)", "")} error={errors.collected} />
+                  <MoneyVat className="sm:col-span-2" name="collected" label={t.sales.closeCollected.replace(" (€)", "")} error={errors.collected} />
                   <Field label={t.sales.closePaidOn} error={errors.paid_on}><Input name="paid_on" type="date" defaultValue={today()} /></Field>
                   <Field label={t.sales.closeMethod} className="sm:col-span-2">
                     <Select name="method" defaultValue="bank_transfer">

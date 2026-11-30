@@ -30,8 +30,8 @@ export default function SetPasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-sidebar px-4">
-      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rise-in rounded-modal bg-surface p-8 shadow-pop">
+    <main className="flex min-h-screen items-center justify-center px-4">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rise-in rounded-modal glass border border-border p-8 shadow-pop">
         <h1 className="text-lg font-semibold">Imposta la tua password</h1>
         {!ready && <p className="text-sm text-muted">Verifica del link in corso… Se il messaggio non scompare, il link è scaduto o va aperto dallo stesso browser da cui l&apos;hai richiesto: richiedine uno nuovo dalla pagina di accesso.</p>}
         <Field label="Nuova password"><Input name="password" type="password" autoComplete="new-password" required minLength={10} /></Field>

@@ -21,9 +21,8 @@ const companySchema = z.object({
   email: z.email(t.validation.email).max(200).optional(),
   address: opt(300),
   city: opt(100),
-  size_category: opt(60),
 });
-const KEYS = ["vat_number", "industry", "website", "phone", "email", "address", "city", "size_category"] as const;
+const KEYS = ["vat_number", "industry", "website", "phone", "email", "address", "city"] as const;
 
 export async function createCompany(_: ActionState | null, fd: FormData): Promise<ActionState> {
   const parsed = parseForm(companySchema, fd);

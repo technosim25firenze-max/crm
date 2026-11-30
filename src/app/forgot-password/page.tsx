@@ -20,9 +20,9 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-sidebar px-4">
-      <div className="w-full max-w-sm rise-in rounded-modal bg-surface p-8 shadow-pop">
-        <div className="mb-6 flex flex-col items-center gap-3 rounded-card bg-sidebar py-7">
+    <main className="flex min-h-screen items-center justify-center px-4">
+      <div className="w-full max-w-sm rise-in rounded-modal glass border border-border p-8 shadow-pop">
+        <div className="mb-6 flex flex-col items-center gap-3 rounded-card bg-ink py-7">
           <Image src="/logo.png" alt={t.app.name} width={80} height={80} priority />
         </div>
         <h1 className="mb-2 text-xl font-semibold tracking-[-0.02em]">{t.auth.forgotTitle}</h1>

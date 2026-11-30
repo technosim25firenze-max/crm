@@ -44,13 +44,15 @@ export function ContactPicker({ name = "contact_id", initial, placeholder, sugge
     );
   }
   if (creating) {
+    // Il nome già scritto nella ricerca passa al nuovo contatto.
+    const typed = !seed && q.trim() && !/[@\d]/.test(q) ? q.trim().split(/\s+/) : [];
     return (
-      <div className="space-y-2 rounded-lg border border-border bg-background p-3">
+      <div className="space-y-2 rounded-lg border border-border bg-subtle p-3">
         <div className="flex items-center justify-between"><p className="text-[13px] font-medium">{t.contacts.new}</p>
           <button type="button" onClick={() => setCreating(false)} className="text-xs text-muted hover:text-foreground">{t.contacts.searchExisting}</button></div>
         <div className="grid gap-2 sm:grid-cols-2">
-          <Input name="new_first_name" placeholder={t.contacts.firstName} defaultValue={seed?.first_name} aria-label={t.contacts.firstName} autoFocus />
-          <Input name="new_last_name" placeholder={t.contacts.lastName} defaultValue={seed?.last_name} aria-label={t.contacts.lastName} />
+          <Input name="new_first_name" placeholder={t.contacts.firstName} defaultValue={seed?.first_name ?? typed[0]} aria-label={t.contacts.firstName} autoFocus />
+          <Input name="new_last_name" placeholder={t.contacts.lastName} defaultValue={seed?.last_name ?? typed.slice(1).join(" ")} aria-label={t.contacts.lastName} />
           <Input name="new_email" type="email" placeholder={t.contacts.email} defaultValue={seed?.email} aria-label={t.contacts.email} />
           <Input name="new_phone" type="tel" placeholder={t.contacts.phone} defaultValue={seed?.phone} aria-label={t.contacts.phone} />
         </div>
@@ -63,10 +65,10 @@ export function ContactPicker({ name = "contact_id", initial, placeholder, sugge
     <div className="relative">
       <Input value={q} onChange={(e) => { setQ(e.target.value); setSearched(false); }} onFocus={() => setFocused(true)} onBlur={() => setTimeout(() => setFocused(false), 150)} placeholder={placeholder ?? t.contacts.searchPicker} autoComplete="off" aria-label={t.sales.contact} />
       {showList && (
-        <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-surface shadow-lg">
+        <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-control border border-border bg-popover shadow-pop">
           {hits.map((h) => (
             <li key={h.id}>
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { setSelected({ id: h.id, name: h.name }); setQ(""); setHits([]); setFocused(false); }} className="block w-full px-3 py-2 text-left text-sm hover:bg-background">
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { setSelected({ id: h.id, name: h.name }); setQ(""); setHits([]); setFocused(false); }} className="block w-full px-3 py-2 text-left text-sm hover:bg-hover">
                 <span className="font-medium">{h.name}</span>{h.sub && <span className="block text-xs text-muted">{h.sub}</span>}
               </button>
             </li>
@@ -74,7 +76,7 @@ export function ContactPicker({ name = "contact_id", initial, placeholder, sugge
           {searched && hits.length === 0 && <li className="px-3 py-2 text-sm text-muted">{t.contacts.noResults}</li>}
           {allowCreate && (
             <li className="border-t border-border">
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setCreating(true)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium hover:bg-background"><Plus size={14} />{t.contacts.createNew}</button>
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setCreating(true)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium hover:bg-hover"><Plus size={14} />{t.contacts.createNew}</button>
             </li>
           )}
         </ul>

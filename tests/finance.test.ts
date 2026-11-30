@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { parseEuro, vatSplit } from "@/lib/money";
 import { bookingOutstandingCents, contributionMarginCents, growthPercent, outstandingCents, summarizeExpenses, summarizePayments, summarizeStripe, type PaymentRow } from "@/lib/finance";
 import { previousRange, resolveRange } from "@/lib/dates";
-import { romeWeekdayHour } from "@/lib/format";
 
 const pay = (o: Partial<PaymentRow>): PaymentRow => ({ kind: "payment", amount_cents: 12200, vat_rate: 22, method: "cash", paid_at: "2026-11-10T10:00:00Z", ...o });
 
@@ -84,41 +83,6 @@ describe("intervalli di date (Europe/Rome)", () => {
     const p = previousRange(r);
     expect(p.to.getTime()).toBe(r.from.getTime());
     expect(r.to.getTime() - r.from.getTime()).toBe(p.to.getTime() - p.from.getTime());
-  });
-  it("giorno e ora a Roma", () => {
-    expect(romeWeekdayHour("2026-11-20T17:30:00Z")).toEqual({ weekday: 4, hour: 18 }); // venerdì 18:30 Roma
-    expect(romeWeekdayHour("2026-11-22T23:30:00Z")).toEqual({ weekday: 0, hour: 0 }); // lunedì 00:30 Roma
-  });
-});
-
-import { AD_SOURCES, bookingStats, marketingKpis, returningCustomers } from "@/lib/analytics";
-describe("statistiche", () => {
-  it("prenotazioni: giorno/ora a Roma, annullate escluse dall'occupazione, tasso no-show", () => {
-    const s = bookingStats([
-      { starts_at: "2026-11-20T17:00:00Z", status: "completed", resource_name: "Sim 1", service_name: "60 min" },
-      { starts_at: "2026-11-20T17:30:00Z", status: "cancelled", resource_name: "Sim 1", service_name: "60 min" },
-      { starts_at: "2026-11-21T09:00:00Z", status: "no_show", resource_name: "Sim 2", service_name: null },
-    ]);
-    expect(s.total).toBe(3);
-    expect(s.byWeekday[4]).toBe(1); expect(s.byWeekday[5]).toBe(1); // ven 18:00 e sab 10:00
-    expect(s.byHour[18]).toBe(1); expect(s.byHour[10]).toBe(1);
-    expect(s.byResource).toEqual({ "Sim 1": 1, "Sim 2": 1 });
-    expect(s.cancelled).toBe(1);
-    expect(s.noShowRate).toBeCloseTo(1 / 3);
-  });
-  it("clienti ricorrenti da prenotazioni o incassi; annullate e rimborsi non contano", () => {
-    const r = returningCustomers(
-      [{ contact_id: "a", status: "completed" }, { contact_id: "a", status: "confirmed" }, { contact_id: "b", status: "completed" }, { contact_id: "b", status: "cancelled" }, { contact_id: null, status: "completed" }],
-      [{ contact_id: "c", kind: "payment" }, { contact_id: "c", kind: "payment" }, { contact_id: "d", kind: "payment" }, { contact_id: "d", kind: "refund" }],
-    );
-    expect(r).toMatchObject({ customers: 4, returning: 2 });
-    expect(returningCustomers([], null)).toEqual({ customers: 0, returning: 0, rate: 0 });
-  });
-  it("marketing: CPL e ROAS solo con spesa; nessun valore inventato", () => {
-    expect(marketingKpis({ spendCents: 0, leads: 5, attributedNetCents: 1000, opportunities: 2, won: 1 })).toMatchObject({ cplCents: null, roas: null });
-    const k = marketingKpis({ spendCents: 50000, leads: 10, attributedNetCents: 125000, opportunities: 4, won: 2, impressions: 10000, clicks: 200 });
-    expect(k).toMatchObject({ cplCents: 5000, roas: 2.5, conversion: 0.2, ctr: 0.02, cpcCents: 250 });
-    expect(AD_SOURCES).toContain("meta_lead_ads");
   });
 });
 

@@ -39,9 +39,9 @@ export default async function PipelinesSettings() {
                       </form>
                       <Badge tone={s.kind === "won" ? "success" : s.kind === "lost" ? "brand" : "neutral"}>{t.config.stageKinds[s.kind as keyof typeof t.config.stageKinds]}</Badge>
                       {n > 0 && <span className="text-xs text-muted" title={t.config.stageInUse}>{n}</span>}
-                      <form action={moveStage.bind(null, s.id, p.id, -1)}><button disabled={i === 0} aria-label={t.config.up} className="rounded p-1.5 text-muted hover:bg-background disabled:opacity-30"><ArrowUp size={15} /></button></form>
-                      <form action={moveStage.bind(null, s.id, p.id, 1)}><button disabled={i === list.length - 1} aria-label={t.config.down} className="rounded p-1.5 text-muted hover:bg-background disabled:opacity-30"><ArrowDown size={15} /></button></form>
-                      <form action={deleteStage.bind(null, s.id, p.id)}><button disabled={n > 0} title={n > 0 ? t.config.stageInUse : t.config.deleteStage} aria-label={t.config.deleteStage} className="rounded p-1.5 text-muted hover:bg-background hover:text-brand disabled:opacity-30"><Trash2 size={15} /></button></form>
+                      <form action={moveStage.bind(null, s.id, p.id, -1)}><button disabled={i === 0} aria-label={t.config.up} className="rounded p-1.5 text-muted hover:bg-hover disabled:opacity-30"><ArrowUp size={15} /></button></form>
+                      <form action={moveStage.bind(null, s.id, p.id, 1)}><button disabled={i === list.length - 1} aria-label={t.config.down} className="rounded p-1.5 text-muted hover:bg-hover disabled:opacity-30"><ArrowDown size={15} /></button></form>
+                      <form action={deleteStage.bind(null, s.id, p.id)}><button disabled={n > 0} title={n > 0 ? t.config.stageInUse : t.config.deleteStage} aria-label={t.config.deleteStage} className="rounded p-1.5 text-muted hover:bg-hover hover:text-brand disabled:opacity-30"><Trash2 size={15} /></button></form>
                     </li>
                   );
                 })}

@@ -9,7 +9,9 @@ import { t } from "@/lib/i18n/it";
  * e si apre subito sotto il pulsante, o sopra se sotto non c'è spazio. I figli restano montati anche a menu chiuso,
  * così le finestre aperte da qui non si chiudono.
  */
-export function ActionMenu({ children, size = "md" }: { children: React.ReactNode; size?: "sm" | "md" }) {
+export function ActionMenu({ children, size = "md", trigger, triggerClass, label }: {
+  children: React.ReactNode; size?: "sm" | "md"; trigger?: React.ReactNode; triggerClass?: string; label?: string;
+}) {
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -43,16 +45,16 @@ export function ActionMenu({ children, size = "md" }: { children: React.ReactNod
   const menu = (
     <div ref={panel} role="menu" hidden={!open} onClick={() => setAnchor(null)}
       style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, visibility: open && pos ? "visible" : "hidden" }}
-      className={`fixed z-50 w-56 flex-col gap-0.5 rounded-card border border-border bg-surface p-1.5 shadow-pop ${open ? "flex" : "hidden"}`}>
+      className={`fixed z-50 w-56 flex-col gap-0.5 rounded-card border border-border bg-popover p-1.5 shadow-pop ${open ? "flex" : "hidden"}`}>
       {children}
     </div>
   );
   return (
     <>
-      <button ref={btn} type="button" aria-label={t.common.actions} aria-haspopup="menu" aria-expanded={open}
+      <button ref={btn} type="button" aria-label={label ?? t.common.actions} aria-haspopup="menu" aria-expanded={open}
         onClick={(e) => { e.stopPropagation(); setAnchor(open ? null : e.currentTarget.getBoundingClientRect()); }}
-        className={`${dim} inline-flex shrink-0 items-center justify-center rounded-control text-muted transition-colors hover:bg-background hover:text-foreground ${size === "md" ? "border border-border bg-surface shadow-card" : ""}`}>
-        <MoreHorizontal size={18} />
+        className={triggerClass ?? `${dim} inline-flex shrink-0 items-center justify-center rounded-control text-muted transition-colors hover:bg-hover hover:text-foreground ${size === "md" ? "border border-border bg-surface shadow-card" : ""}`}>
+        {trigger ?? <MoreHorizontal size={18} />}
       </button>
       {mounted ? createPortal(menu, document.body) : null}
     </>
@@ -60,4 +62,4 @@ export function ActionMenu({ children, size = "md" }: { children: React.ReactNod
 }
 
 /** Voce di menu per azioni semplici (dentro un <form action>). */
-export const menuItemClass = "inline-flex h-9 w-full items-center rounded-md px-3 text-left text-sm font-medium text-foreground hover:bg-background disabled:opacity-50";
+export const menuItemClass = "inline-flex h-9 w-full items-center rounded-md px-3 text-left text-sm font-medium text-foreground hover:bg-hover disabled:opacity-50";
