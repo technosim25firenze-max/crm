@@ -1,4 +1,6 @@
 "use client";
+import { useStickyForm } from "@/components/sticky-form";
+import { DateTimeInput } from "@/components/date-input";
 import { useActionState, useEffect, useState } from "react";
 import { MoneyVat } from "@/components/money-vat";
 import { Modal } from "@/components/ui/dialog";
@@ -21,15 +23,16 @@ const DURATIONS = [15, 30, 60, 90, 120];
 function BookingForm({ resources, canPay, preset, def, onDone }: Props & { onDone: () => void }) {
   const action = def ? updateManualBooking.bind(null, def.id) : createManualBooking;
   const [state, formAction] = useActionState(action, null as ActionState | null);
+  const sticky = useStickyForm();
   const [now] = useState(() => toRomeLocalInput());
   const [duration, setDuration] = useState(String(def?.duration ?? 60));
   useEffect(() => { if (state?.ok) onDone(); }, [state, onDone]);
   const e = state?.fieldErrors ?? {};
   return (
-    <form action={formAction} className="space-y-4">
+    <form {...sticky} action={formAction} className="space-y-4">
       {!def && <Field label={t.sales.contact} error={e.contact_id}><ContactPicker initial={preset} allowCreate /></Field>}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Quando" error={e.starts_at}><Input name="starts_at" type="datetime-local" defaultValue={def?.starts_local ?? now} required /></Field>
+        <Field label="Quando" error={e.starts_at}><DateTimeInput name="starts_at" defaultValue={def?.starts_local ?? now} required /></Field>
         <Field label={t.bookingsPage.duration} error={e.duration}>
           <Input name="duration" inputMode="numeric" list="durations" value={duration} onChange={(ev) => setDuration(ev.target.value)} />
           <datalist id="durations">{DURATIONS.map((d) => <option key={d} value={d} />)}</datalist>
@@ -72,9 +75,10 @@ export const EditBookingButton = (p: Props & { menu?: boolean }) => (
 // ---------------------------------------------------------------- collegamento a contatto
 function LinkForm({ entity, id, suggest, seed, onDone }: { entity: "booking" | "payment"; id: string; suggest?: string; seed?: NewContactSeed; onDone: () => void }) {
   const [state, action] = useActionState(linkToContact.bind(null, entity, id), null as ActionState | null);
+  const sticky = useStickyForm();
   useEffect(() => { if (state?.ok) onDone(); }, [state, onDone]);
   return (
-    <form action={action} className="space-y-4">
+    <form {...sticky} action={action} className="space-y-4">
       <Field label={t.sales.contact} error={state?.fieldErrors?.contact_id}><ContactPicker allowCreate suggest={suggest} seed={seed} /></Field>
       {state?.error && <p role="alert" className="text-sm text-brand">{state.error}</p>}
       <div className="flex justify-end"><SubmitButton>{t.common.save}</SubmitButton></div>

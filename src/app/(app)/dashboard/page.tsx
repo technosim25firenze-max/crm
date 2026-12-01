@@ -120,7 +120,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         {money}
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-6">
-            <Section title={t.tasks.title} count={tasks.length}>
+            <Section title={t.tasks.title} count={tasks.length} href="/sales?view=tasks">
               <div className="flex gap-1.5 text-[13px]">
                 {([false, true] as const).map((all) => <Link key={String(all)} href={all ? "/dashboard?who=all" : "/dashboard"} className={`rounded-full border px-3 py-1 ${everyone === all ? "border-foreground bg-foreground text-background" : "border-border text-muted hover:text-foreground"}`}>{all ? t.tasks.everyone : t.tasks.mine}</Link>)}
               </div>

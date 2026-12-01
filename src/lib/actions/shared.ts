@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { after } from "next/server";
 import type { z } from "zod";
 import { t } from "@/lib/i18n/it";
 import { normalizeEmail, normalizePhone } from "@/lib/phone";
@@ -44,6 +45,11 @@ export async function logActivity(
   await supabase.from("activities").insert(a);
 }
 
+/** Come `logActivity`, ma dopo la risposta: nelle creazioni non fa aspettare chi salva. */
+export function logLater(supabase: SupabaseClient, a: Parameters<typeof logActivity>[1]) {
+  after(() => logActivity(supabase, a));
+}
+
 /** Cerca contatti con stessa email o stesso telefono (normalizzati). Mai solo per nome. */
 export async function findDuplicates(
   supabase: SupabaseClient, email: string | null | undefined, phone: string | null | undefined, excludeId?: string,
@@ -52,16 +58,14 @@ export async function findDuplicates(
   const e = normalizeEmail(email);
   const p = normalizePhone(phone);
   const cols = "id,display_name,email,phone";
-  if (e) {
-    let q = supabase.from("contacts").select(cols).is("archived_at", null).eq("email_norm", e).limit(5);
+  const match = async (column: string, value: string | null) => {
+    if (!value) return [];
+    let q = supabase.from("contacts").select(cols).is("archived_at", null).eq(column, value).limit(5);
     if (excludeId) q = q.neq("id", excludeId);
-    (await q).data?.forEach((r) => found.set(r.id, r as DuplicateMatch));
-  }
-  if (p) {
-    let q = supabase.from("contacts").select(cols).is("archived_at", null).eq("phone_norm", p).limit(5);
-    if (excludeId) q = q.neq("id", excludeId);
-    (await q).data?.forEach((r) => found.set(r.id, r as DuplicateMatch));
-  }
+    return ((await q).data ?? []) as DuplicateMatch[];
+  };
+  // Le due ricerche partono insieme.
+  (await Promise.all([match("email_norm", e), match("phone_norm", p)])).flat().forEach((r) => found.set(r.id, r));
   return [...found.values()];
 }
 

@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { t } from "@/lib/i18n/it";
-import { romeLocalToUtc, romeToday } from "@/lib/format";
+import { romeDayKey, romeLocalToUtc, romeToday } from "@/lib/format";
 import { dateField } from "./fields";
 import { errorState, logActivity, parseForm, type ActionState } from "./shared";
 
@@ -44,6 +44,30 @@ export async function deleteActivity(parent: Parent, id: string) {
   const supabase = await createClient();
   await supabase.from("activities").delete().eq("id", id);
   revalidatePath(parentKey(parent));
+}
+
+const entrySchema = z.object({ body: z.string().min(1, t.validation.required).max(5000, t.validation.tooLong), date: dateField });
+
+/** Modifica testo e data di una nota o di un aggiornamento automatico (permesso: autore o owner/admin, via RLS). */
+export async function updateEntry(parent: Parent, kind: "note" | "event", id: string, _: ActionState | null, fd: FormData): Promise<ActionState> {
+  const parsed = parseForm(entrySchema, fd);
+  if (parsed.fieldErrors) return { fieldErrors: parsed.fieldErrors };
+  const supabase = await createClient();
+  const [table, column] = kind === "note" ? (["notes", "body"] as const) : (["activities", "summary"] as const);
+  const { data: cur } = await supabase.from(table).select("created_at").eq("id", id).maybeSingle();
+  if (!cur) return errorState();
+  // L'ora resta quella originale; se cambia il giorno: mezzogiorno di quel giorno (ora di Roma).
+  const { date, body } = parsed.data;
+  let created_at: string | undefined;
+  if (date && date !== romeDayKey(cur.created_at)) {
+    if (date > romeDayKey(new Date())) return { fieldErrors: { date: t.validation.date } };
+    created_at = romeLocalToUtc(`${date}T12:00`)?.toISOString();
+  }
+  const { data, error } = await supabase.from(table).update({ [column]: body, ...(created_at ? { created_at } : {}) }).eq("id", id).select("id");
+  if (error) return errorState();
+  if (!data?.length) return errorState(t.common.notAllowed);
+  revalidatePath(parentKey(parent));
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------- documenti

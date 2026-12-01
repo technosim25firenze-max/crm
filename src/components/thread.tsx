@@ -1,9 +1,10 @@
 import { CreditCard, MessageSquare, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui";
-import { NoteForm } from "@/components/forms";
+import { EditEntryButton, NoteForm } from "@/components/forms";
+import { EditPaymentButton } from "@/components/finance-forms";
 import { deleteActivity, deleteNote } from "@/lib/actions/related";
 import type { ThreadItem } from "@/lib/thread";
-import { formatDateTime, formatEuro } from "@/lib/format";
+import { formatDateTime, formatEuro, romeDayKey } from "@/lib/format";
 import { t } from "@/lib/i18n/it";
 
 type Parent = { contact_id: string } | { company_id: string } | { opportunity_id: string };
@@ -50,10 +51,14 @@ export function Thread({ parent, items, people, userId, canModerate, actions, co
                   </>
                 )}
               </div>
+              {i.kind === "payment" && <EditPaymentButton def={{ id: i.id.slice(1), amountCents: i.amountCents, vatRate: i.vatRate, method: i.method, paidAt: i.at, reference: i.reference, source: i.source }} />}
               {((i.kind === "note" && (i.authorId === userId || canModerate)) || (i.kind === "event" && !i.locked && (i.actorId === userId || canModerate))) && (
-                <form action={(i.kind === "note" ? deleteNote : deleteActivity).bind(null, parent, i.id.slice(1))}>
-                  <button aria-label={t.common.delete} className="rounded-control p-1.5 text-muted hover:bg-hover hover:text-brand"><Trash2 size={14} /></button>
-                </form>
+                <div className="flex shrink-0 items-start">
+                  <EditEntryButton parent={parent} kind={i.kind} id={i.id.slice(1)} text={i.kind === "note" ? i.body : i.summary} date={romeDayKey(i.at)} />
+                  <form action={(i.kind === "note" ? deleteNote : deleteActivity).bind(null, parent, i.id.slice(1))}>
+                    <button aria-label={t.common.delete} className="flex h-8 items-center rounded-control px-2 text-muted hover:bg-hover hover:text-brand"><Trash2 size={14} /></button>
+                  </form>
+                </div>
               )}
             </li>
           ))}

@@ -84,3 +84,13 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
 }
 
 export { Tabs } from "./tabs";
+
+/** Campi secondari di un modulo: chiusi per creare in fretta, comunque inviati. */
+export function MoreFields({ open, label = "Altri dettagli", children }: { open?: boolean; label?: string; children: React.ReactNode }) {
+  return (
+    <details open={open || undefined}>
+      <summary className="cursor-pointer text-[13px] font-medium text-muted hover:text-foreground">{label}</summary>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">{children}</div>
+    </details>
+  );
+}

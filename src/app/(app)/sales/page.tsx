@@ -6,6 +6,8 @@ import { can } from "@/lib/permissions";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
 import { redirect } from "next/navigation";
 import { ContactActions } from "@/components/contact-actions";
+import { TaskList, type TaskItem } from "@/components/task-list";
+import { loadPeople } from "@/lib/people";
 import { dealTotal } from "@/lib/marketing-fee";
 import { relativeDay } from "@/lib/leads";
 import { Kanban, type KItem } from "@/components/kanban";
@@ -16,13 +18,31 @@ import { deleteOpportunity, duplicateOpportunity } from "@/lib/actions/sales";
 import { staleness } from "@/lib/staleness";
 import { opportunityCollectedCents } from "@/lib/finance";
 import { PIPELINE_KIND, parseKind, type OppKind } from "@/lib/pipelines";
-import { formatDate, formatEuro, formatNumber, humanizeKey, romeDayKey } from "@/lib/format";
+import { dealTitle, formatDate, formatEuro, formatNumber, humanizeKey, romeDayKey } from "@/lib/format";
 import { t } from "@/lib/i18n/it";
 
 export const metadata = { title: t.sales.title };
 
 type Party = { display_name?: string; name?: string; phone: string | null; email: string | null };
 type Search = { tab?: string; view?: string; kind?: string };
+
+/** Attività di tutti i lead, con il collegamento alla scheda. */
+async function loadLeadTasks(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const base = () => supabase.from("tasks").select("id,title,due_date,priority,done_at,assigned_to,opportunity_id,opportunities(name,companies(name),contacts(display_name))").not("opportunity_id", "is", null);
+  const [open, done, people] = await Promise.all([
+    base().is("done_at", null).order("due_date", { ascending: true, nullsFirst: false }).limit(500),
+    base().not("done_at", "is", null).order("done_at", { ascending: false }).limit(20),
+    loadPeople(supabase),
+  ]);
+  const tasks: TaskItem[] = [...(open.data ?? []), ...(done.data ?? [])].map((x) => {
+    const o = x.opportunities as unknown as { name: string; companies: { name: string } | null; contacts: { display_name: string } | null } | null;
+    return {
+      id: x.id, title: x.title, due_date: x.due_date, priority: x.priority, done_at: x.done_at, assigned_to: x.assigned_to, assigned_name: people[x.assigned_to ?? ""],
+      link: o ? { href: `/sales/${x.opportunity_id}`, label: dealTitle(o.companies?.name, o.contacts?.display_name, o.name) } : null,
+    };
+  });
+  return { tasks, team: Object.entries(people).map(([id, name]) => ({ id, name })) };
+}
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
@@ -31,7 +51,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const supabase = await createClient();
 
   const kind = parseKind(sp.kind);
-  const view = sp.view === "list" ? "list" : "kanban";
+  const view = sp.view === "list" ? "list" : sp.view === "tasks" ? "tasks" : "kanban";
   const finance = can(me.role, "payments.record");
   const canDelete = can(me.role, "contacts.archive");
   const { data: pipe } = await supabase.from("pipelines").select("id").eq("kind", PIPELINE_KIND[kind]).single();
@@ -52,6 +72,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const nextTask = new Map<string, { title: string; due_date: string | null }>();
   (openTasks ?? []).forEach((x) => { if (!nextTask.has(x.opportunity_id as string)) nextTask.set(x.opportunity_id as string, x); });
   const today = romeDayKey(new Date());
+  // Vista "Attività": tutte quelle collegate a un lead (di entrambi i tipi), aperte e ultime completate.
+  const leadTasks = view === "tasks" ? await loadLeadTasks(supabase) : null;
   const stageList = (stages ?? []) as { id: string; name: string; kind: "open" | "won" | "lost" }[];
   const kindOf = Object.fromEntries(stageList.map((s) => [s.id, s.kind]));
   const totalOf = (o: NonNullable<typeof opps>[number]) => dealTotal({ value_cents: o.agreed_value_cents ?? o.expected_value_cents, catering_mode: o.catering_mode, catering_cents: o.catering_cents });
@@ -87,7 +109,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const open = items.filter((i) => kindOf[i.stage_id] === "open");
   const openValue = open.reduce((a, i) => a + (i.total_cents ?? 0), 0);
   const link = (over: Record<string, string | null>) => {
-    const q = new URLSearchParams(); const cur: Record<string, string | null> = { kind: kind === "individual" ? "individual" : null, view: view === "list" ? "list" : null, ...over };
+    const q = new URLSearchParams(); const cur: Record<string, string | null> = { kind: kind === "individual" ? "individual" : null, view: view === "kanban" ? null : view, ...over };
     Object.entries(cur).forEach(([k, v]) => v && q.set(k, v));
     return `/sales${q.size ? `?${q}` : ""}`;
   };
@@ -100,13 +122,15 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
         actions={<NewOpportunityButton companies={companies ?? []} kind={kind} />} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 text-sm">
         <div className="flex gap-1">
-          {(["event", "individual"] as const).map((k) => <Link key={k} href={link({ kind: k === "individual" ? "individual" : null })} className={pill(kind === k)}>{t.sales.kinds[k]}</Link>)}
+          {view !== "tasks" && (["event", "individual"] as const).map((k) => <Link key={k} href={link({ kind: k === "individual" ? "individual" : null })} className={pill(kind === k)}>{t.sales.kinds[k]}</Link>)}
         </div>
         <div className="flex gap-1">
-          {(["kanban", "list"] as const).map((v) => <Link key={v} href={link({ view: v === "list" ? "list" : null })} className={`rounded-control px-3 py-1 ${view === v ? "bg-foreground text-background" : "text-muted hover:text-foreground"}`}>{v === "kanban" ? t.sales.kanban : t.sales.list}</Link>)}
+          {(["kanban", "list", "tasks"] as const).map((v) => <Link key={v} href={link({ view: v === "kanban" ? null : v })} className={`rounded-control px-3 py-1 ${view === v ? "bg-foreground text-background" : "text-muted hover:text-foreground"}`}>{v === "kanban" ? t.sales.kanban : v === "list" ? t.sales.list : t.tasks.title}</Link>)}
         </div>
       </div>
-      {items.length === 0 ? (
+      {leadTasks ? (
+        <div className="max-w-3xl"><TaskList tasks={leadTasks.tasks} path="/sales" team={leadTasks.team} /></div>
+      ) : items.length === 0 ? (
         <Card><EmptyState title={t.sales.empty} hint={t.sales.emptyHint} /></Card>
       ) : view === "kanban" ? (
         <Kanban key={kind} board={kind} today={today} stages={stageList} initial={items} canPay={finance} />

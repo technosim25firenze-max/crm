@@ -1,4 +1,5 @@
 "use client";
+import { useStickyForm } from "@/components/sticky-form";
 import { useActionState } from "react";
 import { Field, Input, Select } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
@@ -8,8 +9,9 @@ import type { FeeSettings } from "@/lib/marketing-fee";
 
 export function FeeSettingsForm({ value, canEdit }: { value: FeeSettings; canEdit: boolean }) {
   const [state, action] = useActionState(saveFeeSettings, null as ActionState | null);
+  const sticky = useStickyForm();
   return (
-    <form action={action} className="space-y-3">
+    <form {...sticky} action={action} className="space-y-3">
       <fieldset disabled={!canEdit} className="grid gap-3 sm:grid-cols-3">
         <Field label="Percentuale" error={state?.fieldErrors?.percent}><Input name="percent" type="number" min={0} max={100} step="0.5" defaultValue={value.percent} /></Field>
         <Field label="Calcolata sull'incassato"><Select name="on" defaultValue={value.on}><option value="gross">IVA inclusa</option><option value="net">IVA esclusa</option></Select></Field>

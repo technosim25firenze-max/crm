@@ -1,4 +1,5 @@
 "use client";
+import { useStickyForm } from "@/components/sticky-form";
 import { useActionState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -9,6 +10,7 @@ import { t } from "@/lib/i18n/it";
 
 export default function LoginPage() {
   const [state, action] = useActionState(signIn, null);
+  const sticky = useStickyForm();
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
       <div className="w-full max-w-sm rise-in rounded-modal glass border border-border p-8 shadow-pop">
@@ -17,7 +19,7 @@ export default function LoginPage() {
           <p className="text-sm text-background/70">{t.app.tagline}</p>
         </div>
         <h1 className="mb-5 text-xl font-semibold tracking-[-0.02em]">{t.auth.title}</h1>
-        <form action={action} className="space-y-4">
+        <form {...sticky} action={action} className="space-y-4">
           <Field label={t.auth.email}><Input name="email" type="email" autoComplete="email" required autoFocus /></Field>
           <Field label={t.auth.password}><Input name="password" type="password" autoComplete="current-password" required /></Field>
           {state?.error && <p role="alert" className="text-sm text-brand">{state.error}</p>}

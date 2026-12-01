@@ -9,14 +9,14 @@ import { TrendChart } from "@/components/charts";
 import { ActionMenu, menuItemClass } from "@/components/action-menu";
 import { ConfirmButton } from "@/components/forms";
 import { LinkContactButton } from "@/components/booking-forms";
-import { EditExpenseButton, NewExpenseButton, RecordPaymentButton, RefundButton } from "@/components/finance-forms";
+import { EditExpenseButton, NewExpenseButton, RecordPaymentButton, RefundButton, EditPaymentButton } from "@/components/finance-forms";
 import { deleteExpense, setExpensePaid } from "@/lib/actions/finance";
 import { previousRange, resolveRange } from "@/lib/dates";
 import { growthPercent, lastMonths, periodResult } from "@/lib/finance";
 import { loadLedger, loadOutstanding, type LedgerExpense, type LedgerPayment } from "@/lib/money-data";
 import { loadFeeSettings } from "@/lib/settings";
 import { loadEventOptions, loadExpenseCategories } from "@/lib/options";
-import { sourceLabel, normalizeSource } from "@/lib/sources";
+import { sourceHref, sourceLabel, normalizeSource } from "@/lib/sources";
 import { formatDate, formatDateTime, formatEuro, monthName, romeDayKey, romeMonthKey } from "@/lib/format";
 import { t } from "@/lib/i18n/it";
 
@@ -111,7 +111,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
             <table className="w-full text-right text-sm tabular-nums">
               <thead className="border-b border-border text-[13px] text-muted"><tr>{["Origine", "Nuovi lead", "Prenotati", "Incassato"].map((h, i) => <th key={h} className={`px-4 py-2 font-medium ${i ? "" : "text-left"}`}>{h}</th>)}</tr></thead>
               <tbody className="divide-y divide-border">{[...sources].sort((a, b) => b[1].collected - a[1].collected || b[1].leads - a[1].leads).map(([s, r]) => (
-                <tr key={s}><td className="px-4 py-2 text-left">{sourceLabel(s)}</td><td className="px-4 py-2">{r.leads}</td><td className="px-4 py-2">{r.won}</td><td className="px-4 py-2 font-medium">{formatEuro(r.collected)}</td></tr>))}
+                <tr key={s}><td className="px-4 py-2 text-left"><Link href={sourceHref(s)} className="font-medium hover:underline">{sourceLabel(s)}</Link></td><td className="px-4 py-2">{r.leads}</td><td className="px-4 py-2">{r.won}</td><td className="px-4 py-2 font-medium">{formatEuro(r.collected)}</td></tr>))}
               </tbody>
             </table>
           </Card>
@@ -156,6 +156,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       <div className="flex justify-end gap-1.5">
                         {!name && <LinkContactButton entity={p.booking_id ? "booking" : "payment"} id={p.booking_id ?? p.id} />}
+                        <EditPaymentButton def={{ id: p.id, amountCents: p.amount_cents, vatRate: p.vat_rate, method: p.method, paidAt: p.paid_at, reference: p.reference, source: p.source }} />
                         {p.kind === "payment" && left > 0 && <RefundButton paymentId={p.id} remaining={(left / 100).toFixed(2).replace(".", ",")} />}
                       </div>
                     </td>

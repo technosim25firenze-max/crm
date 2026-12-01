@@ -15,7 +15,7 @@ import { resolveCompany } from "./company-link";
 import { PIPELINE_KIND, TOUCH_KINDS, parseKind, type OppKind } from "@/lib/pipelines";
 import { normalizeSource } from "@/lib/sources";
 import { CHANNEL_KEYS, sourceForChannel } from "@/lib/channels";
-import { errorState, logActivity, parseForm, type ActionState } from "./shared";
+import { errorState, logActivity, logLater, parseForm, type ActionState } from "./shared";
 
 const text = (n = 200) => z.string().max(n, t.validation.tooLong).optional();
 
@@ -56,27 +56,29 @@ export async function createOpportunity(_: ActionState | null, fd: FormData): Pr
   const parsed = parseForm(oppSchema, fd);
   if (parsed.fieldErrors) return { fieldErrors: parsed.fieldErrors };
   const supabase = await createClient();
-  const contact = await resolveContact(supabase, fd);
+  const [contact, company, { data: pipe }] = await Promise.all([
+    resolveContact(supabase, fd), resolveCompany(supabase, fd),
+    supabase.from("pipelines").select("id,pipeline_stages(id,kind,position)").eq("kind", PIPELINE_KIND[parsed.data.kind]).single(),
+  ]);
   if (contact.fieldErrors) return { fieldErrors: contact.fieldErrors };
   if (contact.id) parsed.data.contact_id = contact.id;
-  const company = await resolveCompany(supabase, fd);
   if (company.error) return errorState(company.error);
   if (company.id) parsed.data.company_id = company.id;
-  const { data: pipe } = await supabase.from("pipelines").select("id").eq("kind", PIPELINE_KIND[parsed.data.kind]).single();
   if (!pipe) return errorState();
-  const { data: first } = parsed.data.stage_id
-    ? await supabase.from("pipeline_stages").select("id,kind").eq("id", parsed.data.stage_id).eq("pipeline_id", pipe.id).maybeSingle()
-    : await supabase.from("pipeline_stages").select("id,kind").eq("pipeline_id", pipe.id).eq("kind", "open").order("position").limit(1).single();
+  const stages = [...((pipe.pipeline_stages ?? []) as { id: string; kind: string; position: number }[])].sort((a, b) => a.position - b.position);
+  const first = parsed.data.stage_id ? stages.find((s) => s.id === parsed.data.stage_id) : stages.find((s) => s.kind === "open");
   if (!first) return errorState();
+  const { contact_id, company_id } = parsed.data;
   // Origine scelta nel modulo, altrimenti quella del contatto. Un contatto appena creato la eredita.
   const chosen = parsed.data.source ?? sourceForChannel(parsed.data.channel);
-  const source = chosen ?? normalizeSource(parsed.data.contact_id
-    ? (await supabase.from("contacts").select("source").eq("id", parsed.data.contact_id).single()).data?.source : null);
-  if (chosen && contact.id && !contact.reused && !fd.get("contact_id")) await supabase.from("contacts").update({ source }).eq("id", contact.id);
-  // Azienda e referente scelti insieme restano collegati (il collegamento già esistente non è un errore).
-  if (parsed.data.company_id && parsed.data.contact_id)
-    await supabase.from("company_contacts").upsert({ company_id: parsed.data.company_id, contact_id: parsed.data.contact_id }, { onConflict: "company_id,contact_id", ignoreDuplicates: true });
-  const name = await autoName(supabase, parsed.data);
+  const [contactSource, name] = await Promise.all([
+    !chosen && contact_id ? supabase.from("contacts").select("source").eq("id", contact_id).single().then((r) => r.data?.source as string | undefined) : undefined,
+    autoName(supabase, parsed.data),
+    chosen && contact.id && !contact.reused && !fd.get("contact_id") ? supabase.from("contacts").update({ source: chosen }).eq("id", contact.id) : null,
+    // Azienda e referente scelti insieme restano collegati (il collegamento già esistente non è un errore).
+    company_id && contact_id ? supabase.from("company_contacts").upsert({ company_id, contact_id }, { onConflict: "company_id,contact_id", ignoreDuplicates: true }) : null,
+  ]);
+  const source = chosen ?? normalizeSource(contactSource);
   const { data, error } = await supabase.from("opportunities")
     .insert({
       ...toRow({ ...parsed.data, name }), pipeline_id: pipe.id, stage_id: first.id, source,
@@ -85,7 +87,7 @@ export async function createOpportunity(_: ActionState | null, fd: FormData): Pr
       ...(first.kind === "lost" ? { lost_reason: t.sales.lostReasons[t.sales.lostReasons.length - 1] } : {}),
     }).select("id").single();
   if (error || !data) return errorState();
-  await logActivity(supabase, { opportunity_id: data.id, type: "created", summary: "Lead creato" });
+  logLater(supabase, { opportunity_id: data.id, type: "created", summary: "Lead creato" });
   revalidatePath("/sales");
   return { ok: true, id: data.id };
 }
@@ -189,18 +191,17 @@ export async function updateOpportunity(id: string, _: ActionState | null, fd: F
 /** Sposta una trattativa di fase. Per una fase "persa" il motivo è obbligatorio. Ogni passaggio è registrato dal trigger del database. */
 export async function moveOpportunity(id: string, stageId: string, lostReason?: string): Promise<ActionState> {
   const supabase = await createClient();
-  const { data: stage } = await supabase.from("pipeline_stages").select("id,name,kind").eq("id", stageId).single();
+  const [{ data: stage }, { data: before }] = await Promise.all([
+    supabase.from("pipeline_stages").select("id,name,kind").eq("id", stageId).single(),
+    supabase.from("opportunities").select("stage_id,agreed_value_cents,expected_value_cents,pipeline_stages(name)").eq("id", id).single(),
+  ]);
   if (!stage) return errorState();
   const reason = lostReason?.trim().slice(0, 200);
   if (stage.kind === "lost" && !reason) return { error: t.sales.lostTitle };
-  const { data: before } = await supabase.from("opportunities").select("stage_id,pipeline_stages(name)").eq("id", id).single();
   const patch: Record<string, unknown> = { stage_id: stageId };
   if (stage.kind === "lost") patch.lost_reason = reason;
-  if (stage.kind === "won") {
-    // Spostamento diretto in "Prenotato": il valore già indicato diventa il valore concordato.
-    const { data: cur } = await supabase.from("opportunities").select("agreed_value_cents,expected_value_cents").eq("id", id).single();
-    if (cur?.agreed_value_cents == null && cur?.expected_value_cents != null) patch.agreed_value_cents = cur.expected_value_cents;
-  }
+  // Spostamento diretto in "Prenotato": il valore già indicato diventa il valore concordato.
+  if (stage.kind === "won" && before?.agreed_value_cents == null && before?.expected_value_cents != null) patch.agreed_value_cents = before.expected_value_cents;
   const { error } = await supabase.from("opportunities").update(patch).eq("id", id);
   if (error) return errorState(/pipeline/i.test(error.message) ? t.common.genericError : undefined);
   const from = (before?.pipeline_stages as unknown as { name: string } | null)?.name;
@@ -263,14 +264,6 @@ export async function deleteOpportunity(id: string) {
   redirect("/sales");
 }
 
-/** Tutte le fasi della pipeline (anche Prenotato e Non interessato), per il menu del nuovo evento. */
-export async function listStages(kind: OppKind = "event"): Promise<{ id: string; name: string }[]> {
-  const supabase = await createClient();
-  const { data: pipe } = await supabase.from("pipelines").select("id").eq("kind", PIPELINE_KIND[parseKind(kind)]).single();
-  const { data } = await supabase.from("pipeline_stages").select("id,name").eq("pipeline_id", pipe?.id ?? "").order("position");
-  return data ?? [];
-}
-
 /** Duplica un evento (dati, non note né pagamenti): la copia parte nella stessa fase se aperta, altrimenti in "Da contattare". */
 export async function duplicateOpportunity(id: string) {
   const supabase = await createClient();
@@ -293,11 +286,19 @@ export async function duplicateOpportunity(id: string) {
   revalidatePath("/sales");
 }
 
-/** Tipi di evento già usati nelle trattative (per i menu a tendina). */
-export async function listEventTypes(): Promise<string[]> {
+/** Menu del modulo lead (tipi di evento già usati e fasi per tipo), in una sola richiesta. */
+export async function listLeadOptions(): Promise<{ types: string[]; stages: Record<OppKind, { id: string; name: string }[]> }> {
   const supabase = await createClient();
-  const { data } = await supabase.from("opportunities").select("event_type").not("event_type", "is", null).limit(1000);
-  return [...new Set((data ?? []).map((x) => x.event_type as string))].sort((a, b) => a.localeCompare(b));
+  const [{ data: used }, { data: pipes }] = await Promise.all([
+    supabase.from("opportunities").select("event_type").not("event_type", "is", null).limit(1000),
+    supabase.from("pipelines").select("kind,pipeline_stages(id,name,position)"),
+  ]);
+  const stagesOf = (kind: OppKind) => [...((pipes?.find((p) => p.kind === PIPELINE_KIND[kind])?.pipeline_stages ?? []) as { id: string; name: string; position: number }[])]
+    .sort((a, b) => a.position - b.position).map(({ id, name }) => ({ id, name }));
+  return {
+    types: [...new Set((used ?? []).map((x) => x.event_type as string))].sort((a, b) => a.localeCompare(b)),
+    stages: { event: stagesOf("event"), individual: stagesOf("individual") },
+  };
 }
 
 /** Ricerca contatti per i selettori (nome, email, telefono). */

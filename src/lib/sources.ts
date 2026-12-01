@@ -15,3 +15,10 @@ export function normalizeSource(source: string | null | undefined): Source {
 export const sourceLabel = (source: string | null | undefined) => t.sources[normalizeSource(source)];
 
 export const SOURCE_CHOICES = t.sourceOptions.map((value) => ({ value, label: t.sources[value] }));
+
+/** Tutti i valori salvati che si mostrano come `source` (compresi quelli storici): per filtrare i contatti. */
+export const storedSources = (source: Source) =>
+  [...new Set<string>([...t.sourceOptions, ...Object.keys(LEGACY), ...Object.keys(t.sources)])].filter((raw) => normalizeSource(raw) === source);
+
+/** Elenco dei contatti di un'origine. */
+export const sourceHref = (source: string | null | undefined) => `/contacts?source=${normalizeSource(source)}`;

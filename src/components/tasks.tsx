@@ -1,4 +1,6 @@
 "use client";
+import { useStickyForm } from "@/components/sticky-form";
+import { DateInput } from "@/components/date-input";
 import { useActionState, useEffect, useOptimistic, useState, useTransition } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Check } from "lucide-react";
@@ -18,7 +20,7 @@ function Fields({ team, task, me, errors }: { team: Team; task?: TaskItem; me?: 
     <>
       <Field label={t.tasks.titleField} error={errors.title}><Input name="title" autoFocus required defaultValue={task?.title} placeholder="Es. Richiamare per il preventivo" /></Field>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={t.tasks.due} error={errors.due_date}><Input name="due_date" type="date" defaultValue={task?.due_date ?? ""} /></Field>
+        <Field label={t.tasks.due} error={errors.due_date}><DateInput name="due_date" defaultValue={task?.due_date ?? ""} /></Field>
         {team.length > 1 && (
           <Field label={t.tasks.assignee}><Select name="assigned_to" defaultValue={task?.assigned_to ?? me}>{team.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
         )}
@@ -29,9 +31,10 @@ function Fields({ team, task, me, errors }: { team: Team; task?: TaskItem; me?: 
 
 function Form({ team, me, task, path, onDone }: { team: Team; me?: string; task?: TaskItem; path: string; onDone: () => void }) {
   const [state, action] = useActionState(task ? updateTask.bind(null, task.id, path) : createTask.bind(null, path), null as ActionState | null);
+  const sticky = useStickyForm();
   useEffect(() => { if (state?.ok) onDone(); }, [state, onDone]);
   return (
-    <form action={action} className="space-y-4">
+    <form {...sticky} action={action} className="space-y-4">
       <Fields team={team} task={task} me={me} errors={state?.fieldErrors ?? {}} />
       {!task && <Field label="Cliente (facoltativo)"><ContactPicker /></Field>}
       {state?.error && <p role="alert" className="text-sm text-brand">{state.error}</p>}

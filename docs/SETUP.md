@@ -12,6 +12,8 @@ In Supabase → SQL Editor esegui `supabase/migrations/20261129000020_lean_crm.s
 
 Poi esegui `supabase/migrations/20261130000021_lead_updates.sql`: permette di eliminare gli aggiornamenti automatici e dà ai lead Meta già arrivati la data di compilazione del modulo.
 
+Poi esegui `supabase/migrations/20261201000022_bookings_paid_fee.sql`: permette di modificare gli aggiornamenti, calcola il compenso marketing sull'incassato IVA esclusa e registra come incassate le prenotazioni online già arrivate.
+
 ## Email di marketing (facoltativo)
 Con un account [Resend](https://resend.com) e un dominio verificato, imposta `RESEND_API_KEY`, `MARKETING_FROM` (es. `TechnoSim25 <info@dominio.it>`), `NEXT_PUBLIC_SITE_URL` (indirizzo pubblico, serve al link di disiscrizione) e `SUPABASE_SERVICE_ROLE_KEY`. Facoltativo `UNSUBSCRIBE_SECRET`. Senza configurazione la pagina Marketing prepara destinatari e testo da copiare nel proprio programma di posta.
 

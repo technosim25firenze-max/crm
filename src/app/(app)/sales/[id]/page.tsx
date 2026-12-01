@@ -22,7 +22,7 @@ import { dealTotal, feeApplies, feeCents } from "@/lib/marketing-fee";
 import { CHANNELS, type Channel } from "@/lib/channels";
 import { deleteOpportunity, duplicateOpportunity, updateOpportunityField, type OppField } from "@/lib/actions/sales";
 import { updateContactField } from "@/lib/actions/contacts";
-import { normalizeSource, SOURCE_CHOICES, sourceLabel } from "@/lib/sources";
+import { normalizeSource, SOURCE_CHOICES, sourceHref, sourceLabel } from "@/lib/sources";
 import { loadPeople, signDocuments } from "@/lib/people";
 import { buildThread } from "@/lib/thread";
 import { staleness } from "@/lib/staleness";
@@ -122,7 +122,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
         {o.lost_reason && <Badge>{t.sales.lostReason}: {o.lost_reason}</Badge>}
         {booking && <Link href={`/bookings/${booking.id}`} className="underline">{t.sales.fromBooking}</Link>}
       </div>
-      <StageBar key={o.stage_id} id={id} name={title} totalCents={value} vatCents={o.vat_cents} canPay={finance}
+      <StageBar id={id} name={title} totalCents={value} vatCents={o.vat_cents} canPay={finance}
         stages={(stagesRes.data ?? []) as { id: string; name: string; kind: string }[]} current={o.stage_id} />
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -190,7 +190,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
               <InlineField key={`a${o.attendees}`} label={t.sales.attendees} inputMode="numeric" value={o.attendees != null ? String(o.attendees) : ""} display={o.attendees} action={save("attendees")} />
               <InlineField key={`l${o.location}`} label="Luogo" placeholder="In sede" value={o.location ?? ""} display={o.location ?? "In sede"} action={save("location")} />
               <InlineField key={`h${hoursVal}`} label={t.detail.duration} inputMode="decimal" placeholder="2,5" value={hoursVal} display={hoursVal ? `${hoursVal} ${t.detail.hours}` : null} action={save("duration")} />
-              <InlineField key={`s${o.source}`} label={t.sales.sourceLabel} type="select" value={normalizeSource(o.source)} options={SOURCE_CHOICES} display={sourceLabel(o.source)} action={save("source")} />
+              <InlineField extra={<Link href={sourceHref(o.source)} className="text-xs underline hover:text-foreground">vedi tutti</Link>} key={`s${o.source}`} label={t.sales.sourceLabel} type="select" value={normalizeSource(o.source)} options={SOURCE_CHOICES} display={sourceLabel(o.source)} action={save("source")} />
               <InlineField key={`k${o.kind}`} label={t.sales.kind} type="select" value={o.kind} options={(Object.keys(t.sales.kinds) as OppKind[]).map((k) => ({ value: k, label: t.sales.kinds[k] }))} display={t.sales.kinds[o.kind as OppKind]} action={save("kind")} />
               <Row label={t.sales.created}>{formatDate(o.created_at)}</Row>
             </dl>

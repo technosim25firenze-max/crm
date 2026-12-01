@@ -1,4 +1,5 @@
 "use client";
+import { useStickyForm } from "@/components/sticky-form";
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Button, Card, Field, Input, Textarea } from "@/components/ui";
@@ -22,6 +23,7 @@ export function CampaignComposer({ filters, recipients, canSend, initial }: {
   filters: { audience: string; tag?: string; q?: string }; recipients: Recipient[]; canSend: boolean; initial?: { subject: string; body: string };
 }) {
   const [state, action] = useActionState(sendCampaign, null as ActionState | null);
+  const sticky = useStickyForm();
   const [subject, setSubject] = useState(initial?.subject ?? "");
   const [body, setBody] = useState(initial?.body ?? "");
   const [copied, setCopied] = useState(false);
@@ -40,7 +42,7 @@ export function CampaignComposer({ filters, recipients, canSend, initial }: {
       <div className="mb-3 flex flex-wrap gap-1.5">
         {Object.entries(TEMPLATES).map(([name, tpl]) => <Button key={name} type="button" size="sm" variant="secondary" onClick={() => { setSubject(tpl.subject); setBody(tpl.body); }}>{name}</Button>)}
       </div>
-      <form action={action} className="space-y-3">
+      <form {...sticky} action={action} className="space-y-3">
         {Object.entries(filters).map(([k, v]) => v ? <input key={k} type="hidden" name={k} value={v} /> : null)}
         <Field label="Oggetto" error={state?.fieldErrors?.subject}><Input name="subject" value={subject} onChange={(e) => setSubject(e.target.value)} required /></Field>
         <Field label="Testo ({nome} diventa il nome di chi riceve)" error={state?.fieldErrors?.body}><Textarea name="body" rows={9} value={body} onChange={(e) => setBody(e.target.value)} required /></Field>

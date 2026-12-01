@@ -2,7 +2,7 @@
 export const SOCIAL_SOURCES = ["meta_ads", "meta_lead_ads", "instagram_organic", "facebook_organic", "referral_meta"];
 
 export interface FeeSettings { percent: number; on: "gross" | "net"; catering: boolean }
-export const DEFAULT_FEE: FeeSettings = { percent: 20, on: "gross", catering: true };
+export const DEFAULT_FEE: FeeSettings = { percent: 20, on: "net", catering: true };
 
 export interface FeeDeal {
   marketing_fee?: boolean | null; source?: string | null; channel?: string | null;

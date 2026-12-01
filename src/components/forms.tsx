@@ -1,12 +1,16 @@
 "use client";
-import { useActionState, useEffect, useRef } from "react";
+import { useStickyForm } from "@/components/sticky-form";
+import { useActionState, useEffect } from "react";
 import { Modal } from "@/components/ui/dialog";
 import { Field, Input, Textarea, type ButtonVariant } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { ContactForm, CompanyForm } from "@/components/entity-form";
 import { createContact, updateContact } from "@/lib/actions/contacts";
 import { createCompany, updateCompany } from "@/lib/actions/companies";
-import { addDocument, addNote } from "@/lib/actions/related";
+import { addDocument, addNote, updateEntry } from "@/lib/actions/related";
+import { Pencil } from "lucide-react";
+import { DateInput } from "@/components/date-input";
+import { romeDayKey } from "@/lib/format";
 import { t } from "@/lib/i18n/it";
 import type { ActionState } from "@/lib/actions/shared";
 import type { Company, Contact } from "@/lib/types";
@@ -32,12 +36,12 @@ export const EditCompanyButton = ({ company, menu }: { company: Company; menu?: 
 );
 
 /** Modale di conferma per azioni irreversibili o delicate. `action` è una server action già legata ai parametri. */
-export function ConfirmButton({ label, title, body, action, variant = "danger", size = "md", menu = false }: {
-  label: string; title: string; body: string; action: () => Promise<void>; variant?: ButtonVariant; size?: "md" | "sm"; menu?: boolean;
+export function ConfirmButton({ label, title, body, action, variant = "danger", size = "md", menu = false, confirmLabel = t.common.confirm }: {
+  confirmLabel?: string; label: string; title: string; body: string; action: () => Promise<void>; variant?: ButtonVariant; size?: "md" | "sm"; menu?: boolean;
 }) {
   return (
     <Modal trigger={label} title={title} description={body} variant={variant} size={size} menu={menu}>
-      <form action={action} className="flex justify-end"><SubmitButton variant={variant === "danger" ? "primary" : variant}>{t.common.confirm}</SubmitButton></form>
+      <form action={action} className="flex justify-end"><SubmitButton variant={variant === "danger" ? "primary" : variant}>{confirmLabel}</SubmitButton></form>
     </Modal>
   );
 }
@@ -45,10 +49,9 @@ export function ConfirmButton({ label, title, body, action, variant = "danger", 
 /** Form che si svuota dopo il salvataggio (note, documenti, consensi). */
 function ResettingForm({ action, children, }: { action: Action; children: (s: ActionState | null) => React.ReactNode }) {
   const [state, formAction] = useActionState(action, null);
-  const ref = useRef<HTMLFormElement>(null);
-  useEffect(() => { if (state?.ok) ref.current?.reset(); }, [state]);
+  const sticky = useStickyForm(state, true);
   return (
-    <form ref={ref} action={formAction} className="space-y-3">
+    <form {...sticky} action={formAction} className="space-y-3">
       {children(state)}
       {state?.error && <p role="alert" className="text-sm text-brand">{state.error}</p>}
     </form>
@@ -65,6 +68,25 @@ export function NoteForm({ parent }: { parent: Parent }) {
         </>
       )}
     </ResettingForm>
+  );
+}
+
+/** Matita su una voce della cronologia: testo e data. */
+export function EditEntryButton({ parent, kind, id, text, date }: { parent: Parent; kind: "note" | "event"; id: string; text: string; date: string }) {
+  return (
+    <Modal trigger={<><Pencil size={14} aria-hidden="true" /><span className="sr-only">{t.common.edit}</span></>} title="Modifica aggiornamento" variant="ghost" size="sm" triggerClassName="relative px-2">
+      {(close) => (
+        <ResettingFormClose action={updateEntry.bind(null, parent, kind, id)} close={close}>
+          {(s) => (
+            <>
+              <Field label="Testo" error={s?.fieldErrors?.body}><Textarea name="body" rows={4} defaultValue={text} required autoFocus /></Field>
+              <Field label="Avvenuto il" error={s?.fieldErrors?.date}><DateInput name="date" defaultValue={date} max={romeDayKey(new Date())} /></Field>
+              <div className="flex justify-end"><SubmitButton>{t.common.save}</SubmitButton></div>
+            </>
+          )}
+        </ResettingFormClose>
+      )}
+    </Modal>
   );
 }
 
@@ -92,9 +114,10 @@ export function DocumentForm({ parent }: { parent: Parent }) {
 
 function ResettingFormClose({ action, close, children }: { action: Action; close: () => void; children: (s: ActionState | null) => React.ReactNode }) {
   const [state, formAction] = useActionState(action, null);
+  const sticky = useStickyForm();
   useEffect(() => { if (state?.ok) close(); }, [state, close]);
   return (
-    <form action={formAction} className="space-y-3">
+    <form {...sticky} action={formAction} className="space-y-3">
       {children(state)}
       {state?.error && <p role="alert" className="text-sm text-brand">{state.error}</p>}
     </form>

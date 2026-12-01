@@ -19,7 +19,7 @@ Array di eventi `{ id, type, version, created_at, data: { payment, bookings[], c
 | `start_at`, `end_at`, `status` | orario (UTC), stato: CONFIRMED→Confermata, PENDING→In attesa, COMPLETED→Completata, CANCELLED/CANCELED→Annullata, NO_SHOW→Non presentato. **Stato sconosciuto → evento "non riconosciuto"** (mai indovinato) |
 | `booking_label`, `booking_number`, `simulators[].code` | servizio, numero, simulatore |
 | `cost_amount` | totale prenotazione (centesimi) |
-| `payment.paid_amount` | incassato online; ripartito tra le prenotazioni del checkout in proporzione al costo; replicato in Finanze come pagamento "booking_platform" (solo la quota nuova; si disattiva in Integrazioni) |
+| `payment.paid_amount` | incassato online (se assente o zero: l'intero importo delle prenotazioni non annullate, che è sempre già incassato); ripartito tra le prenotazioni del checkout in proporzione al costo; replicato in Finanze come pagamento "booking_platform" (solo la quota nuova; si disattiva in Integrazioni) |
 | `payment.option/balance_due` | dettagli (acconto, saldo online residuo) |
 | `customer` | contatto: collegato per email, poi telefono se univoco (mai per nome); se non esiste viene creato |
 | `customer.marketing_consent` | consenso marketing registrato con prova; **canale presunto: email** (serve un indirizzo) — da validare con il consulente privacy |

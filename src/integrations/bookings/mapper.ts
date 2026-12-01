@@ -84,8 +84,14 @@ export function mapEvent(raw: unknown, receivedAt: Date = new Date()): EventMap 
 
   const bookings: MappedBooking[] = [];
   const costs = data.bookings.map((b) => cents(b.cost_amount ?? 0));
-  const paidTotal = cents(data.payment?.paid_amount ?? 0);
-  const paid = allocatePaid(paidTotal, costs);
+  // Un importo che arriva dalla piattaforma è denaro già incassato: `paid_amount` se indicato (es. acconto),
+  // altrimenti l'intero importo delle prenotazioni non annullate.
+  const declared = cents(data.payment?.paid_amount ?? 0);
+  const due = costs.map((c, i) => (/^cancel/i.test(data.bookings[i].status.trim()) ? 0 : c));
+  const allDue = due.reduce((a, b) => a + b, 0);
+  const single = data.bookings.length === 1 && due[0] === 0 && !/^cancel/i.test(data.bookings[0].status.trim());
+  const fallback = data.payment?.total != null && (single || allDue > 0) ? cents(data.payment.total) : allDue;
+  const paid = declared > 0 ? allocatePaid(declared, costs) : allDue > 0 || single ? allocatePaid(fallback, due) : costs.map(() => 0);
   const attribution = Object.fromEntries(Object.entries(data.attribution ?? {}).filter(([, v]) => typeof v === "string" && v.trim()).map(([k, v]) => [k, (v as string).trim()]));
   const consent = data.customer?.marketing_consent;
 

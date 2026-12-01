@@ -1,4 +1,6 @@
 "use client";
+import { useStickyForm } from "@/components/sticky-form";
+import { DateInput, DateTimeInput } from "@/components/date-input";
 import { useActionState, useEffect, useState } from "react";
 import { Modal } from "@/components/ui/dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui";
@@ -6,8 +8,9 @@ import { SubmitButton } from "@/components/submit-button";
 import { MoneyVat } from "@/components/money-vat";
 import { DEFAULT_VAT_RATE, parseEuro, splitStored, vatSplit } from "@/lib/money";
 import { ContactPicker } from "@/components/contact-picker";
-import { recordPayment, recordRefund, saveExpense } from "@/lib/actions/finance";
-import { toRomeLocalInput } from "@/lib/format";
+import { recordPayment, recordRefund, saveExpense, updatePayment } from "@/lib/actions/finance";
+import { formatEuro, toRomeLocalInput } from "@/lib/format";
+import { Pencil } from "lucide-react";
 import { t } from "@/lib/i18n/it";
 import type { ActionState } from "@/lib/actions/shared";
 
@@ -18,6 +21,7 @@ const RATES = [22, 10, 0] as const;
 
 function PaymentForm({ preset, events = [], onDone }: { preset?: PaymentPreset; events?: EventOption[]; onDone: () => void }) {
   const [state, action] = useActionState(recordPayment, null as ActionState | null);
+  const sticky = useStickyForm();
   const [rate, setRate] = useState<number>(DEFAULT_VAT_RATE);
   const amount = preset?.amount ? parseEuro(preset.amount) : null;
   const presetSplit = amount != null ? splitStored(amount, vatSplit(amount, DEFAULT_VAT_RATE).vat) : null;
@@ -26,14 +30,14 @@ function PaymentForm({ preset, events = [], onDone }: { preset?: PaymentPreset; 
   useEffect(() => { if (state?.ok) onDone(); }, [state, onDone]);
   const e = state?.fieldErrors ?? {};
   return (
-    <form action={action} className="space-y-4">
+    <form {...sticky} action={action} className="space-y-4">
       {preset?.opportunity_id && <input type="hidden" name="opportunity_id" value={preset.opportunity_id} />}
       {preset?.booking_id && <input type="hidden" name="booking_id" value={preset.booking_id} />}
       <MoneyVat key={rate} name="amount" label={t.finance.amount.replace(" (€)", "")} rate={rate} net={presetSplit?.net} vat={presetSplit?.vat} error={e.amount} autoFocus required />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t.finance.method}><Select name="method" defaultValue="card_pos">{METHODS.map((m) => <option key={m} value={m}>{t.finance.methods[m]}</option>)}</Select></Field>
         <Field label="Aliquota IVA"><Select value={rate} onChange={(ev) => setRate(Number(ev.target.value))}>{RATES.map((r) => <option key={r} value={r}>{r}%</option>)}</Select></Field>
-        <Field label={t.finance.paidAt} error={e.paid_at}><Input name="paid_at" type="datetime-local" defaultValue={now} /></Field>
+        <Field label={t.finance.paidAt} error={e.paid_at}><DateTimeInput name="paid_at" defaultValue={now} /></Field>
         <Field label="Nota (facoltativa)"><Input name="reference" placeholder="Es. acconto, saldo" /></Field>
         {!linked && events.length > 0 && (
           <Field label={t.finance.event} className="sm:col-span-2">
@@ -64,9 +68,10 @@ export const RecordPaymentButton = ({ preset, events, variant = "primary", label
 
 function RefundForm({ paymentId, remaining, onDone }: { paymentId: string; remaining: string; onDone: () => void }) {
   const [state, action] = useActionState(recordRefund.bind(null, paymentId), null as ActionState | null);
+  const sticky = useStickyForm();
   useEffect(() => { if (state?.ok) onDone(); }, [state, onDone]);
   return (
-    <form action={action} className="space-y-4">
+    <form {...sticky} action={action} className="space-y-4">
       <Field label={t.finance.amount} error={state?.fieldErrors?.amount}><Input name="amount" inputMode="decimal" defaultValue={remaining} autoFocus required /></Field>
       <Field label={t.finance.notes}><Textarea name="notes" /></Field>
       {state?.error && <p role="alert" className="text-sm text-brand">{state.error}</p>}
@@ -81,6 +86,36 @@ export const RefundButton = ({ paymentId, remaining }: { paymentId: string; rema
   </Modal>
 );
 
+export interface PaymentDefaults { id: string; amountCents: number; vatRate: number; method: string; paidAt: string; reference: string | null; source: string }
+
+function EditPaymentForm({ def, onDone }: { def: PaymentDefaults; onDone: () => void }) {
+  const [state, action] = useActionState(updatePayment.bind(null, def.id), null as ActionState | null);
+  const sticky = useStickyForm();
+  useEffect(() => { if (state?.ok) onDone(); }, [state, onDone]);
+  const e = state?.fieldErrors ?? {};
+  const manual = def.source === "manual";
+  const split = splitStored(def.amountCents, vatSplit(def.amountCents, def.vatRate).vat);
+  return (
+    <form {...sticky} action={action} className="space-y-4">
+      {manual ? <MoneyVat name="amount" label={t.finance.amount.replace(" (€)", "")} rate={Math.round(def.vatRate)} net={split.net} vat={split.vat} error={e.amount} required />
+        : <p className="rounded-control bg-subtle px-3 py-2 text-sm"><strong>{formatEuro(def.amountCents)}</strong> <span className="text-muted">· importo e metodo arrivano dal sistema di pagamento e non si modificano. Per correggerli usa lo storno in Soldi.</span></p>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {manual && <Field label={t.finance.method}><Select name="method" defaultValue={def.method}>{METHODS.map((m) => <option key={m} value={m}>{t.finance.methods[m]}</option>)}</Select></Field>}
+        <Field label={t.finance.paidAt} error={e.paid_at}><DateTimeInput name="paid_at" defaultValue={toRomeLocalInput(new Date(def.paidAt))} required /></Field>
+        <Field label="Nota (facoltativa)" className="sm:col-span-2"><Input name="reference" defaultValue={def.reference ?? ""} /></Field>
+      </div>
+      {state?.error && <p role="alert" className="text-sm text-brand">{state.error}</p>}
+      <div className="flex justify-end"><SubmitButton>{t.common.save}</SubmitButton></div>
+    </form>
+  );
+}
+
+export const EditPaymentButton = ({ def }: { def: PaymentDefaults }) => (
+  <Modal trigger={<><Pencil size={14} aria-hidden="true" /><span className="sr-only">Modifica pagamento</span></>} title="Modifica pagamento" variant="ghost" size="sm" triggerClassName="relative px-2">
+    {(close) => <EditPaymentForm def={def} onDone={close} />}
+  </Modal>
+);
+
 export interface ExpenseDefaults {
   id: string; spent_on: string; supplier: string | null; description: string | null; net_cents: number; vat_cents: number;
   payment_status: string; category_id: string | null; opportunity_id: string | null; document_url?: string | null;
@@ -89,6 +124,7 @@ type ExpenseProps = { categories: { id: string; name: string }[]; events?: Event
 
 function ExpenseForm({ categories, events = [], opportunityId, def, onDone }: ExpenseProps & { onDone: () => void }) {
   const [state, action] = useActionState(saveExpense.bind(null, def?.id ?? null), null as ActionState | null);
+  const sticky = useStickyForm();
   const [today] = useState(() => toRomeLocalInput().slice(0, 10));
   useEffect(() => { if (state?.ok) onDone(); }, [state, onDone]);
   const e = state?.fieldErrors ?? {};
@@ -96,7 +132,7 @@ function ExpenseForm({ categories, events = [], opportunityId, def, onDone }: Ex
   // L'evento attuale resta selezionabile anche se non è più in elenco.
   const options = def?.opportunity_id && !events.some((x) => x.id === def.opportunity_id) ? [{ id: def.opportunity_id, label: "Evento collegato" }, ...events] : events;
   return (
-    <form action={action} className="space-y-4">
+    <form {...sticky} action={action} className="space-y-4">
       {opportunityId && <input type="hidden" name="opportunity_id" value={opportunityId} />}
       <MoneyVat name="net" label={t.finance.expenseAmount} net={split?.net} vat={split?.vat} error={e.net ?? e.net_vat} required autoFocus />
       <div className="grid gap-3 sm:grid-cols-2">
@@ -106,7 +142,7 @@ function ExpenseForm({ categories, events = [], opportunityId, def, onDone }: Ex
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
         </Field>
-        <Field label={t.finance.date} error={e.spent_on}><Input name="spent_on" type="date" defaultValue={def?.spent_on ?? today} /></Field>
+        <Field label={t.finance.date} error={e.spent_on}><DateInput name="spent_on" defaultValue={def?.spent_on ?? today} /></Field>
         <Field label={t.finance.supplier}><Input name="supplier" defaultValue={def?.supplier ?? ""} /></Field>
         <Field label={t.finance.status}>
           <Select name="payment_status" defaultValue={def?.payment_status ?? "paid"}><option value="paid">{t.finance.paid}</option><option value="unpaid">{t.finance.unpaid}</option></Select>

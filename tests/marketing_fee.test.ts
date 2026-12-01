@@ -17,12 +17,13 @@ describe("compenso marketing", () => {
   });
   it("calcola sul lordo o sul netto e sottrae i rimborsi", () => {
     const d = { source: "meta_ads" };
-    expect(feeCents(pay, d, null, DEFAULT_FEE)).toBe(24400);
+    expect(feeCents(pay, d, null, DEFAULT_FEE)).toBe(20000); // predefinito: IVA esclusa
+    expect(feeCents(pay, d, null, { ...DEFAULT_FEE, on: "gross" })).toBe(24400);
     expect(feeCents(pay, d, null, { ...DEFAULT_FEE, on: "net" })).toBe(20000);
-    expect(feeCents({ ...pay, kind: "refund" }, d, null, DEFAULT_FEE)).toBe(-24400);
+    expect(feeCents({ ...pay, kind: "refund" }, d, null, { ...DEFAULT_FEE, on: "gross" })).toBe(-24400);
   });
   it("può escludere il catering, a parte o incluso", () => {
-    const s = { ...DEFAULT_FEE, catering: false };
+    const s = { ...DEFAULT_FEE, on: "gross" as const, catering: false };
     const separate = { source: "meta_ads", value_cents: 91500, catering_mode: "separate", catering_cents: 30500 };
     expect(dealTotal(separate)).toBe(122000);
     expect(feeCents(pay, separate, null, s)).toBe(18300);

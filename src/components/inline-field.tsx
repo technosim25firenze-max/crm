@@ -1,4 +1,5 @@
 "use client";
+import { DateInput } from "@/components/date-input";
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import type { ActionState } from "@/lib/actions/shared";
 import { t } from "@/lib/i18n/it";
@@ -6,9 +7,10 @@ import { t } from "@/lib/i18n/it";
 const NEW = "__new__";
 
 /** Riga dettaglio modificabile sul posto: clic sul valore → campo; clic fuori (o Invio) salva, Esc annulla. */
-export function InlineField({ action, label, display, value, type = "text", options, inputMode, placeholder }: {
+export function InlineField({ extra, action, label, display, value, type = "text", options, inputMode, placeholder }: {
   /** Server action già legata al record e al campo: riceve il testo scritto. */
-  action: (raw: string) => Promise<ActionState>; label: string; display: React.ReactNode; value: string;
+  /** Elemento accanto al valore (es. collegamento a un elenco). */
+  extra?: React.ReactNode; action: (raw: string) => Promise<ActionState>; label: string; display: React.ReactNode; value: string;
   type?: "text" | "date" | "select" | "combo" | "email" | "tel"; options?: { value: string; label: string }[]; inputMode?: "decimal" | "numeric"; placeholder?: string;
 }) {
   const [editing, setEditing] = useState(false);
@@ -43,7 +45,7 @@ export function InlineField({ action, label, display, value, type = "text", opti
 
   return (
     <div className="flex items-center justify-between gap-4 border-b border-border py-2 text-sm last:border-0">
-      <dt className="text-muted">{label}</dt>
+      <dt className="flex items-center gap-2 text-muted">{label}{extra}</dt>
       <dd className="min-w-0 text-right font-medium">
         {editing ? (
           <>
@@ -58,6 +60,11 @@ export function InlineField({ action, label, display, value, type = "text", opti
               <select autoFocus className={cls} value={draft} disabled={pending} onChange={(e) => setDraft(e.target.value)} onBlur={() => save()} onKeyDown={keys}>
                 {options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
+            ) : type === "date" ? (
+              // Si salva quando il fuoco lascia il campo (calendario compreso) o con Invio.
+              <span onKeyDown={keys} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) save(); }}>
+                <DateInput autoFocus value={draft} onChange={setDraft} disabled={pending} className="h-8 w-40 text-sm" aria-label={label} />
+              </span>
             ) : (
               <input autoFocus className={cls} type={type === "combo" ? "text" : type} inputMode={inputMode} placeholder={placeholder} value={draft} disabled={pending}
                 onChange={(e) => setDraft(e.target.value)} onBlur={() => save()} onKeyDown={keys} />

@@ -7,7 +7,7 @@ import { getProfile } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { t } from "@/lib/i18n/it";
 import { dateField } from "./fields";
-import { errorState, findDuplicates, logActivity, parseForm, type ActionState } from "./shared";
+import { errorState, findDuplicates, logActivity, logLater, parseForm, type ActionState } from "./shared";
 
 const kinds = ["b2c", "b2b", "partner", "supplier"] as const;
 const sources = Object.keys(t.sources) as [keyof typeof t.sources, ...(keyof typeof t.sources)[]];
@@ -48,19 +48,19 @@ export async function createContact(_: ActionState | null, fd: FormData): Promis
   const { company_name, note, marketing, ...contact } = parsed.data;
   const { data, error } = await supabase.from("contacts").insert(contact).select("id").single();
   if (error || !data) return errorState();
-  if (note) {
-    const me = await getProfile();
-    await supabase.from("notes").insert({ contact_id: data.id, body: note, author_id: me.id });
-  }
-  if (marketing && can((await getProfile()).role, "consents.record")) await writeConsent(supabase, data.id, true, "Dichiarato alla creazione del cliente");
-  if (company_name) {
-    // Riusa l'azienda con lo stesso nome (senza distinguere maiuscole), altrimenti la crea.
-    const pattern = company_name.replace(/[\\%_]/g, "\\$&");
-    let companyId = (await supabase.from("companies").select("id").ilike("name", pattern).limit(1).maybeSingle()).data?.id;
-    if (!companyId) companyId = (await supabase.from("companies").insert({ name: company_name, first_contact_at: new Date().toISOString() }).select("id").single()).data?.id;
-    if (companyId) await supabase.from("company_contacts").upsert({ contact_id: data.id, company_id: companyId });
-  }
-  await logActivity(supabase, { contact_id: data.id, type: "created", summary: "Contatto creato" });
+  // Nota, consenso e azienda sono indipendenti: si salvano insieme.
+  await Promise.all([
+    note ? getProfile().then((me) => supabase.from("notes").insert({ contact_id: data.id, body: note, author_id: me.id })) : null,
+    marketing ? getProfile().then((me) => (can(me.role, "consents.record") ? writeConsent(supabase, data.id, true, "Dichiarato alla creazione del cliente") : null)) : null,
+    company_name ? (async () => {
+      // Riusa l'azienda con lo stesso nome (senza distinguere maiuscole), altrimenti la crea.
+      const pattern = company_name.replace(/[\\%_]/g, "\\$&");
+      let companyId = (await supabase.from("companies").select("id").ilike("name", pattern).limit(1).maybeSingle()).data?.id;
+      if (!companyId) companyId = (await supabase.from("companies").insert({ name: company_name, first_contact_at: new Date().toISOString() }).select("id").single()).data?.id;
+      if (companyId) await supabase.from("company_contacts").upsert({ contact_id: data.id, company_id: companyId });
+    })() : null,
+  ]);
+  logLater(supabase, { contact_id: data.id, type: "created", summary: "Contatto creato" });
   revalidatePath("/contacts");
   redirect(`/contacts/${data.id}`);
 }

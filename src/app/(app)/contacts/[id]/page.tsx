@@ -8,6 +8,8 @@ import { getProfile } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { Badge, Button, Card, Input, PageHeader } from "@/components/ui";
 import { ConfirmButton, EditContactButton } from "@/components/forms";
+import { CollectDuesButton } from "@/components/collect-button";
+import { loadContactDues } from "@/lib/contact-dues";
 import { Stat } from "@/components/stat";
 import { ContactActions } from "@/components/contact-actions";
 import { InlineField } from "@/components/inline-field";
@@ -25,7 +27,7 @@ import { findDuplicates } from "@/lib/actions/shared";
 import { loadPeople, signDocuments } from "@/lib/people";
 import { dealTitle, formatDate, formatDateTime, formatEuro } from "@/lib/format";
 import { dealTotal, feeApplies } from "@/lib/marketing-fee";
-import { normalizeSource, SOURCE_CHOICES, sourceLabel } from "@/lib/sources";
+import { normalizeSource, SOURCE_CHOICES, sourceHref, sourceLabel } from "@/lib/sources";
 import { t } from "@/lib/i18n/it";
 import type { Activity, Contact, Doc, Note } from "@/lib/types";
 
@@ -55,13 +57,14 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
     loadBookingFormData(supabase),
     supabase.from("notes").select("id,body,author_id,created_at").eq("contact_id", id).order("created_at", { ascending: false }),
     supabase.from("activities").select("id,type,summary,created_at,actor_id").eq("contact_id", id).order("created_at", { ascending: false }).limit(100),
-    finance ? supabase.from("payments").select("id,kind,amount_cents,vat_rate,method,paid_at,reference").eq("contact_id", id).order("paid_at", { ascending: false }).limit(500) : none,
+    finance ? supabase.from("payments").select("id,kind,amount_cents,vat_rate,method,paid_at,reference,source").eq("contact_id", id).order("paid_at", { ascending: false }).limit(500) : none,
     supabase.from("documents").select("id,title,category,url,storage_path,created_at").eq("contact_id", id).order("created_at", { ascending: false }),
     supabase.from("marketing_consents").select("status,recorded_at").eq("contact_id", id).eq("channel", "email").order("recorded_at", { ascending: false }).limit(1),
   ]);
   const tags = (tagsRes.data ?? []).flatMap((x) => (x.tags ? [x.tags as unknown as { id: string; name: string }] : []));
   const links = (linksRes.data ?? []).flatMap((x) => (x.companies ? [x.companies as unknown as { id: string; name: string }] : []));
-  const pays = (paysRes.data ?? []) as { id: string; kind: string; amount_cents: number; method: string; paid_at: string; reference: string | null }[];
+  const pays = (paysRes.data ?? []) as { id: string; kind: string; amount_cents: number; vat_rate: number; method: string; paid_at: string; reference: string | null; source: string }[];
+  const dues = finance ? await loadContactDues(supabase, [id]) : [];
   const thread = buildThread({ notes: (notesRes.data ?? []) as Note[], payments: pays, activities: (actsRes.data ?? []) as Activity[] });
   const docs = (docsRes.data ?? []) as Doc[];
   const signed = await signDocuments(supabase, docs);
@@ -82,6 +85,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
           {can(profile.role, "bookings.manage") && <NewBookingButton {...bookingForm} canPay={finance} preset={preset} variant="secondary" />}
           {finance && <RecordPaymentButton preset={{ contact: preset }} />}
           <ActionMenu>
+            <CollectDuesButton contactId={id} dues={dues} />
             <EditContactButton menu contact={c} />
             {canModerate && !c.archived_at && <ConfirmButton menu label={t.common.archive} title={t.contacts.archiveTitle} body={t.contacts.archiveBody} action={archiveContact.bind(null, id)} />}
           </ActionMenu>
@@ -145,7 +149,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
               <InlineField key={`e${c.email}`} label={t.contacts.email} type="email" value={c.email ?? ""} display={c.email && <span className="break-all">{c.email}</span>} action={save("email")} />
               <InlineField key={`b${c.birthday}`} label="Compleanno" type="date" value={c.birthday ?? ""} display={c.birthday ? formatDate(c.birthday) : null} action={save("birthday")} />
               <InlineField key={`x${c.sim_preferences}`} label="Preferenze" placeholder="Auto, piste, giorni…" value={c.sim_preferences ?? ""} display={c.sim_preferences} action={save("sim_preferences")} />
-              <InlineField key={`s${c.source}`} label={t.contacts.source} type="select" value={normalizeSource(c.source)} options={SOURCE_CHOICES} display={sourceLabel(c.source)} action={save("source")} />
+              <InlineField extra={<Link href={sourceHref(c.source)} className="text-xs underline hover:text-foreground">vedi tutti</Link>} key={`s${c.source}`} label={t.contacts.source} type="select" value={normalizeSource(c.source)} options={SOURCE_CHOICES} display={sourceLabel(c.source)} action={save("source")} />
               {finance && (
                 <InlineField key={`f${c.marketing_fee}`} label="Compenso marketing" type="select" value={c.marketing_fee == null ? "" : c.marketing_fee ? "yes" : "no"}
                   options={[{ value: "", label: "Automatico" }, { value: "yes", label: "Sì" }, { value: "no", label: "No" }]}
