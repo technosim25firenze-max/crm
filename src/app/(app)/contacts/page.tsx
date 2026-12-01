@@ -12,8 +12,6 @@ import { SearchBox } from "@/components/search-box";
 import { Pager } from "@/components/pager";
 import { ConfirmButton, EditContactButton, NewContactButton } from "@/components/forms";
 import { ContactActions } from "@/components/contact-actions";
-import { CollectDuesButton } from "@/components/collect-button";
-import { loadContactDues } from "@/lib/contact-dues";
 import { fetchAll, searchRows } from "@/lib/search";
 import { formatDate, romeDayKey } from "@/lib/format";
 import { relativeDay } from "@/lib/leads";
@@ -29,8 +27,7 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
   const page = Math.max(1, Number(sp.page) || 1);
   const q = sp.q?.trim() ?? "";
   const supabase = await createClient();
-  const { role } = await getProfile();
-  const canArchive = can(role, "contacts.archive"), canPay = can(role, "payments.record");
+  const canArchive = can((await getProfile()).role, "contacts.archive");
   const { data: tags } = await supabase.from("tags").select("id,name").order("name");
   const tag = tags?.find((x) => x.id === sp.tag);
   const source = sp.source && (t.sourceOptions as readonly string[]).includes(sp.source) ? (sp.source as Source) : null;
@@ -61,8 +58,6 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
     data = r.data ?? []; count = r.count ?? 0;
   }
   const today = romeDayKey(new Date());
-  // Solo chi registra incassi vede "Incassato" nel menu.
-  const dues = canPay ? Map.groupBy(await loadContactDues(supabase, data.map((c) => c.id)), (d) => d.contact_id) : null;
   const pill = (on: boolean) => `rounded-full border px-3 py-1 ${on ? "border-foreground bg-foreground text-background" : "border-border text-muted hover:text-foreground"}`;
   const href = (tagId?: string, from: string | null = source) => `/contacts?${new URLSearchParams({ ...(q ? { q } : {}), ...(tagId ? { tag: tagId } : {}), ...(from ? { source: from } : {}) })}`;
 
@@ -108,7 +103,6 @@ export default async function ContactsPage({ searchParams }: { searchParams: Pro
                       <td className="whitespace-nowrap px-4 py-2.5 text-muted" title={formatDate(c.last_contact_at)}>{relativeDay(romeDayKey(c.last_contact_at), today)}</td>
                       <td className="px-2 py-2 text-right">
                         <ActionMenu size="sm">
-                          <CollectDuesButton contactId={c.id} dues={dues?.get(c.id) ?? []} />
                           <EditContactButton menu contact={c} />
                           {canArchive && <ConfirmButton menu label={t.common.archive} title={t.contacts.archiveTitle} body={t.contacts.archiveBody} action={archiveContact.bind(null, c.id)} />}
                         </ActionMenu>

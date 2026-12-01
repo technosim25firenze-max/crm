@@ -1,4 +1,4 @@
-import { EditPaymentButton } from "@/components/finance-forms";
+import { PaymentButtons } from "@/components/finance-forms";
 import Link from "@/components/nav-link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -104,7 +104,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
               <div className="mt-3 border-t border-border pt-2">
                 {pays?.length ? <ul className="divide-y divide-border">{pays.map((p) => (
                   <li key={p.id} className="flex justify-between py-2 text-sm"><span>{p.kind === "refund" ? t.finance.kindRefund : t.finance.kindPayment} · {t.finance.methods[p.method as keyof typeof t.finance.methods]}<span className="block text-xs text-muted">{formatDateTime(p.paid_at)}{p.reference ? ` · ${p.reference}` : ""}</span></span>
-                    <span className="flex items-center gap-1"><span className={p.kind === "refund" ? "text-brand" : "font-medium"}>{p.kind === "refund" ? "−" : ""}{formatEuro(p.amount_cents)}</span><EditPaymentButton def={{ id: p.id, amountCents: p.amount_cents, vatRate: Number(p.vat_rate), method: p.method, paidAt: p.paid_at, reference: p.reference, source: p.source }} /></span></li>))}</ul> : <EmptyState title={t.finance.emptyPayments} />}
+                    <span className="flex items-center gap-1"><span className={p.kind === "refund" ? "text-brand" : "font-medium"}>{p.kind === "refund" ? "−" : ""}{formatEuro(p.amount_cents)}</span><PaymentButtons def={{ id: p.id, amountCents: p.amount_cents, vatRate: Number(p.vat_rate), method: p.method, paidAt: p.paid_at, reference: p.reference, source: p.source }} /></span></li>))}</ul> : <EmptyState title={t.finance.emptyPayments} />}
               </div>
             )}
           </Card>

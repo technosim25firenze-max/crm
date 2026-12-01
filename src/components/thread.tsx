@@ -1,7 +1,7 @@
 import { CreditCard, MessageSquare, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui";
 import { EditEntryButton, NoteForm } from "@/components/forms";
-import { EditPaymentButton } from "@/components/finance-forms";
+import { PaymentButtons } from "@/components/finance-forms";
 import { deleteActivity, deleteNote } from "@/lib/actions/related";
 import type { ThreadItem } from "@/lib/thread";
 import { formatDateTime, formatEuro, romeDayKey } from "@/lib/format";
@@ -51,7 +51,7 @@ export function Thread({ parent, items, people, userId, canModerate, actions, co
                   </>
                 )}
               </div>
-              {i.kind === "payment" && <EditPaymentButton def={{ id: i.id.slice(1), amountCents: i.amountCents, vatRate: i.vatRate, method: i.method, paidAt: i.at, reference: i.reference, source: i.source }} />}
+              {i.kind === "payment" && <PaymentButtons def={{ id: i.id.slice(1), amountCents: i.amountCents, vatRate: i.vatRate, method: i.method, paidAt: i.at, reference: i.reference, source: i.source }} />}
               {((i.kind === "note" && (i.authorId === userId || canModerate)) || (i.kind === "event" && !i.locked && (i.actorId === userId || canModerate))) && (
                 <div className="flex shrink-0 items-start">
                   <EditEntryButton parent={parent} kind={i.kind} id={i.id.slice(1)} text={i.kind === "note" ? i.body : i.summary} date={romeDayKey(i.at)} />

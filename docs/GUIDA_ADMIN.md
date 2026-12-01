@@ -27,7 +27,7 @@ Dalla scheda di un contatto o di una trattativa usa "Ricontatto" per creare un'a
 ## Finanze (Titolare e Amministratore)
 - **Registra pagamento**: importo, metodo, cliente. Se esiste già un pagamento uguale per lo stesso cliente nelle 24 ore precedenti compare un avviso: non registrare a mano ciò che arriva da Stripe.
 - **Acconti e saldi**: registra ogni versamento separatamente; il residuo di una trattativa acquisita o di una prenotazione è valore concordato meno incassato.
-- **Rimborsi**: "Rimborsa" crea un movimento negativo e non può superare l'importo incassato. I pagamenti non si cancellano.
+- **Rimborsi**: "Rimborsa" crea un movimento negativo e non può superare l'importo incassato. Un pagamento inserito a mano per errore si può eliminare con il cestino (titolare e admin); quelli di piattaforma e Stripe si correggono con lo storno.
 - **IVA**: ogni pagamento ha la sua aliquota (22% di default); i totali "IVA esclusa" la scorporano. Il margine mostrato è una stima operativa, non l'utile contabile; il gestionale non sostituisce fatture, scontrini e registratore di cassa.
 - **Spese**: fisse o variabili; categorie modificabili in Impostazioni.
 

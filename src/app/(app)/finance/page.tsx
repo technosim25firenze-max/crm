@@ -9,7 +9,7 @@ import { TrendChart } from "@/components/charts";
 import { ActionMenu, menuItemClass } from "@/components/action-menu";
 import { ConfirmButton } from "@/components/forms";
 import { LinkContactButton } from "@/components/booking-forms";
-import { EditExpenseButton, NewExpenseButton, RecordPaymentButton, RefundButton, EditPaymentButton } from "@/components/finance-forms";
+import { EditExpenseButton, NewExpenseButton, RecordPaymentButton, RefundButton, PaymentButtons } from "@/components/finance-forms";
 import { deleteExpense, setExpensePaid } from "@/lib/actions/finance";
 import { previousRange, resolveRange } from "@/lib/dates";
 import { growthPercent, lastMonths, periodResult } from "@/lib/finance";
@@ -156,7 +156,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       <div className="flex justify-end gap-1.5">
                         {!name && <LinkContactButton entity={p.booking_id ? "booking" : "payment"} id={p.booking_id ?? p.id} />}
-                        <EditPaymentButton def={{ id: p.id, amountCents: p.amount_cents, vatRate: p.vat_rate, method: p.method, paidAt: p.paid_at, reference: p.reference, source: p.source }} />
+                        <PaymentButtons def={{ id: p.id, amountCents: p.amount_cents, vatRate: p.vat_rate, method: p.method, paidAt: p.paid_at, reference: p.reference, source: p.source }} />
                         {p.kind === "payment" && left > 0 && <RefundButton paymentId={p.id} remaining={(left / 100).toFixed(2).replace(".", ",")} />}
                       </div>
                     </td>

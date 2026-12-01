@@ -16,7 +16,8 @@ import { ActionMenu, menuItemClass } from "@/components/action-menu";
 import { ConfirmButton } from "@/components/forms";
 import { deleteOpportunity, duplicateOpportunity } from "@/lib/actions/sales";
 import { staleness } from "@/lib/staleness";
-import { opportunityCollectedCents } from "@/lib/finance";
+import { leadDueCents, opportunityCollectedCents } from "@/lib/finance";
+import { CollectDueButton } from "@/components/collect-button";
 import { PIPELINE_KIND, parseKind, type OppKind } from "@/lib/pipelines";
 import { dealTitle, formatDate, formatEuro, formatNumber, humanizeKey, romeDayKey } from "@/lib/format";
 import { t } from "@/lib/i18n/it";
@@ -58,7 +59,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const [{ data: stages }, { data: opps }, { data: companies }, { data: openTasks }, { data: pays }] = await Promise.all([
     supabase.from("pipeline_stages").select("id,name,kind,position").eq("pipeline_id", pipe?.id ?? "").order("position"),
     (() => {
-      return supabase.from("opportunities").select("id,name,kind,event_type,attendees,event_date,company_id,contact_id,last_contact_at,stage_id,channel,location,catering_mode,catering_cents,expected_value_cents,agreed_value_cents,vat_cents,source,contacts(display_name,phone,email),companies(name,phone,email),bookings(source,paid_cents)")
+      return supabase.from("opportunities").select("id,name,kind,event_type,attendees,event_date,company_id,contact_id,last_contact_at,stage_id,channel,location,catering_mode,catering_cents,expected_value_cents,agreed_value_cents,vat_cents,source,contacts(display_name,phone,email),companies(name,phone,email),bookings(source,paid_cents,status,total_cents)")
         .eq("pipeline_id", pipe?.id ?? "").order("created_at", { ascending: false }).limit(500);
     })(),
     supabase.from("companies").select("id,name").is("archived_at", null).order("name").limit(500),
@@ -79,9 +80,11 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const totalOf = (o: NonNullable<typeof opps>[number]) => dealTotal({ value_cents: o.agreed_value_cents ?? o.expected_value_cents, catering_mode: o.catering_mode, catering_cents: o.catering_cents });
   const menuFor = (o: NonNullable<typeof opps>[number], size?: "sm" | "md") => {
     const c = o.contacts as unknown as { display_name: string } | null;
-    const bk = o.bookings as unknown as { source: string } | null;
+    const bk = o.bookings as unknown as { source: string; status: string; total_cents: number | null; paid_cents: number } | null;
+    const due = finance ? leadDueCents({ won: kindOf[o.stage_id] === "won", totalCents: totalOf(o), booking: bk }, paysByOpp.get(o.id) ?? []) : 0;
     return (
       <ActionMenu size={size ?? "sm"}>
+        <CollectDueButton opportunityId={o.id} name={c?.display_name ?? o.name} due={due} />
         <EditOpportunityButton menu companies={companies ?? []}
           def={{ id: o.id, name: o.name, kind: o.kind as OppKind, contact: o.contact_id && c ? { id: o.contact_id, name: c.display_name } : null, company_id: o.company_id,
             value_cents: o.agreed_value_cents ?? o.expected_value_cents, vat_cents: o.vat_cents, attendees: o.attendees, event_date: o.event_date, event_type: o.event_type, source: o.source,

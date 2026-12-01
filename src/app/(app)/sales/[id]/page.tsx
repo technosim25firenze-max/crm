@@ -26,7 +26,8 @@ import { normalizeSource, SOURCE_CHOICES, sourceHref, sourceLabel } from "@/lib/
 import { loadPeople, signDocuments } from "@/lib/people";
 import { buildThread } from "@/lib/thread";
 import { staleness } from "@/lib/staleness";
-import { opportunityCollectedCents, outstandingCents, type PaymentRow } from "@/lib/finance";
+import { leadDueCents, opportunityCollectedCents, outstandingCents, type PaymentRow } from "@/lib/finance";
+import { CollectDueButton } from "@/components/collect-button";
 import { centsToField } from "@/lib/money";
 import { dealTitle, formatDate, formatEuro, humanizeKey, romeDayKey } from "@/lib/format";
 import type { OppKind } from "@/lib/pipelines";
@@ -50,9 +51,9 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
   const supabase = await createClient();
 
   const { data: o } = await supabase.from("opportunities")
-    .select("*,pipeline_stages(name,kind),contacts(id,display_name,phone,email,source,marketing_fee),companies(id,name,phone,email),bookings(id,source,paid_cents)").eq("id", id).maybeSingle();
+    .select("*,pipeline_stages(name,kind),contacts(id,display_name,phone,email,source,marketing_fee),companies(id,name,phone,email),bookings(id,source,paid_cents,status,total_cents)").eq("id", id).maybeSingle();
   if (!o) notFound();
-  const booking = o.bookings as unknown as { id: string; source: string; paid_cents: number } | null;
+  const booking = o.bookings as unknown as { id: string; source: string; paid_cents: number; status: string; total_cents: number | null } | null;
   const stage = o.pipeline_stages as unknown as { name: string; kind: string };
   const contact = o.contacts as unknown as Person | null;
   const company = o.companies as unknown as Company | null;
@@ -112,6 +113,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
       <PageHeader back={{ href: o.kind === "individual" ? "/sales?kind=individual" : "/sales", label: t.sales.title }} title={title}
         actions={
           <ActionMenu>
+            {finance && <CollectDueButton opportunityId={id} name={title} due={leadDueCents({ won: stage.kind === "won", totalCents: total, booking }, pays)} />}
             {edit}
             <form action={duplicateOpportunity.bind(null, id)}><button type="submit" className={menuItemClass}>{t.sales.duplicate}</button></form>
             {canModerate && !booking && <ConfirmButton menu label={t.common.delete} title={t.sales.deleteTitle} body={t.sales.deleteBody} action={deleteOpportunity.bind(null, id)} />}

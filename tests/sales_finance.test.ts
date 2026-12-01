@@ -100,12 +100,20 @@ describe("pagamenti e rimborsi", () => {
       await db.query("insert into payments (kind, refund_of, amount_cents, method, recorded_by) values ('refund',$1,20000,'cash',$2)", [payId, admin]);
     });
   });
-  it("un rimborso deve riferirsi a un pagamento; il registro non si cancella", async () => {
+  it("un rimborso deve riferirsi a un pagamento; solo owner/admin eliminano gli incassi inseriti a mano", async () => {
     await expect(db.query("insert into payments (kind, amount_cents, method) values ('refund',100,'cash')")).rejects.toThrow();
+    const count = async () => (await db.query("select 1 from payments where id=$1 or refund_of=$1", [payId])).rows.length;
+    const before = await count();
+    const staff = await addUser(db, "nodelete@x.it");
+    await asUser(db, staff, () => db.query("delete from payments"));
+    expect(await count()).toBe(before);
+    const auto = (await db.query<{ id: string }>("insert into payments (amount_cents, method, source, external_id) values (100,'stripe','stripe','pi_del') returning id")).rows[0].id;
     await asUser(db, admin, async () => {
-      await expect(db.query("delete from payments where id=$1", [payId])).rejects.toThrow(/permission denied/);
+      await db.query("delete from payments where id=$1", [auto]);
+      await db.query("delete from payments where id=$1 or refund_of=$1", [payId]);
     });
-    expect((await db.query("select 1 from payments where id=$1", [payId])).rows).toHaveLength(1);
+    expect(await count()).toBe(0);
+    expect((await db.query("select 1 from payments where id=$1", [auto])).rows).toHaveLength(1);
   });
   it("lo stesso ID esterno non si registra due volte", async () => {
     await db.query("insert into payments (amount_cents, method, source, external_id) values (100,'stripe','stripe','pi_1')");

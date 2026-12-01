@@ -8,8 +8,6 @@ import { getProfile } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { Badge, Button, Card, Input, PageHeader } from "@/components/ui";
 import { ConfirmButton, EditContactButton } from "@/components/forms";
-import { CollectDuesButton } from "@/components/collect-button";
-import { loadContactDues } from "@/lib/contact-dues";
 import { Stat } from "@/components/stat";
 import { ContactActions } from "@/components/contact-actions";
 import { InlineField } from "@/components/inline-field";
@@ -64,7 +62,6 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
   const tags = (tagsRes.data ?? []).flatMap((x) => (x.tags ? [x.tags as unknown as { id: string; name: string }] : []));
   const links = (linksRes.data ?? []).flatMap((x) => (x.companies ? [x.companies as unknown as { id: string; name: string }] : []));
   const pays = (paysRes.data ?? []) as { id: string; kind: string; amount_cents: number; vat_rate: number; method: string; paid_at: string; reference: string | null; source: string }[];
-  const dues = finance ? await loadContactDues(supabase, [id]) : [];
   const thread = buildThread({ notes: (notesRes.data ?? []) as Note[], payments: pays, activities: (actsRes.data ?? []) as Activity[] });
   const docs = (docsRes.data ?? []) as Doc[];
   const signed = await signDocuments(supabase, docs);
@@ -85,7 +82,6 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
           {can(profile.role, "bookings.manage") && <NewBookingButton {...bookingForm} canPay={finance} preset={preset} variant="secondary" />}
           {finance && <RecordPaymentButton preset={{ contact: preset }} />}
           <ActionMenu>
-            <CollectDuesButton contactId={id} dues={dues} />
             <EditContactButton menu contact={c} />
             {canModerate && !c.archived_at && <ConfirmButton menu label={t.common.archive} title={t.contacts.archiveTitle} body={t.contacts.archiveBody} action={archiveContact.bind(null, id)} />}
           </ActionMenu>

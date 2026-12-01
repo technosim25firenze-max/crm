@@ -7,7 +7,8 @@ import { can } from "@/lib/permissions";
 import { romeLocalToUtc } from "@/lib/format";
 import { t } from "@/lib/i18n/it";
 import { DEFAULT_VAT_RATE } from "@/lib/money";
-import { loadContactDues } from "@/lib/contact-dues";
+import { leadDueCents } from "@/lib/finance";
+import { dealTotal } from "@/lib/marketing-fee";
 import { dateField, euroField, grossCents, positiveEuro, uuid, vatRateOf } from "./fields";
 import { errorState, logActivity, parseForm, type ActionState } from "./shared";
 import { syncManualBookingPayment } from "./bookings";
@@ -136,24 +137,47 @@ export async function updatePayment(id: string, _: ActionState | null, fd: FormD
 }
 
 /**
- * "Incassato" dal menu del cliente: un incasso per ogni prenotazione o evento con un residuo.
- * `expected` è il totale mostrato nella conferma: se nel frattempo è cambiato non si registra nulla.
+ * "Incassato" dal menu di un lead: registra come incassato il residuo.
+ * `expected` è l'importo mostrato nella conferma: se nel frattempo è cambiato non si registra nulla.
  */
-export async function collectContactDues(contactId: string, expected: number) {
+export async function collectLeadDue(opportunityId: string, expected: number) {
   const me = await getProfile();
-  if (!can(me.role, "payments.record") || !uuid.safeParse(contactId).success) return;
+  if (!can(me.role, "payments.record") || !uuid.safeParse(opportunityId).success) return;
   const supabase = await createClient();
-  const dues = await loadContactDues(supabase, [contactId]);
-  if (dues.length && dues.reduce((a, x) => a + x.due, 0) === expected) {
-    const { error } = await supabase.from("payments").insert(dues.map((x) => ({
-      kind: "payment", amount_cents: x.due, vat_rate: DEFAULT_VAT_RATE, method: "other", paid_at: new Date().toISOString(), reference: "Segnato come incassato",
-      contact_id: contactId, booking_id: x.booking_id, opportunity_id: x.opportunity_id, recorded_by: me.id,
-    })));
+  const { data: o } = await supabase.from("opportunities")
+    .select("contact_id,company_id,booking_id,agreed_value_cents,expected_value_cents,catering_mode,catering_cents,pipeline_stages(kind),bookings(source,status,total_cents,paid_cents)")
+    .eq("id", opportunityId).single();
+  if (!o) return;
+  const linked = supabase.from("payments").select("kind,amount_cents,source");
+  const { data: pays } = await (o.booking_id ? linked.or(`opportunity_id.eq.${opportunityId},booking_id.eq.${o.booking_id}`) : linked.eq("opportunity_id", opportunityId));
+  const due = leadDueCents({
+    won: (o.pipeline_stages as unknown as { kind: string } | null)?.kind === "won",
+    totalCents: dealTotal({ value_cents: o.agreed_value_cents ?? o.expected_value_cents, catering_mode: o.catering_mode, catering_cents: o.catering_cents }),
+    booking: o.bookings as unknown as { source: string; status: string; total_cents: number | null; paid_cents: number } | null,
+  }, pays ?? []);
+  if (due > 0 && due === expected) {
+    const { error } = await supabase.from("payments").insert({
+      kind: "payment", amount_cents: due, vat_rate: DEFAULT_VAT_RATE, method: "other", paid_at: new Date().toISOString(), reference: "Segnato come incassato",
+      contact_id: o.contact_id, company_id: o.company_id, booking_id: o.booking_id, opportunity_id: opportunityId, recorded_by: me.id,
+    });
     if (error) throw new Error("Incasso non registrato");
-    await Promise.all(dues.flatMap((x) => (x.booking_id ? [syncManualBookingPayment(x.booking_id)] : [])));
+    if (o.booking_id) { await syncManualBookingPayment(o.booking_id); revalidatePath(`/bookings/${o.booking_id}`); revalidatePath("/bookings"); }
   }
-  revalidatePath("/contacts"); revalidatePath(`/contacts/${contactId}`); revalidatePath("/bookings");
-  refresh(contactId);
+  refresh(o.contact_id ?? undefined, opportunityId);
+}
+
+/** Elimina un incasso o rimborso inserito a mano per errore, insieme ai suoi eventuali rimborsi. */
+export async function deletePayment(id: string): Promise<ActionState> {
+  const me = await getProfile();
+  if (!can(me.role, "payments.record") || !uuid.safeParse(id).success) return errorState(t.common.notAllowed);
+  const supabase = await createClient();
+  // Un'unica istruzione: il pagamento e i rimborsi collegati spariscono insieme.
+  const { data, error } = await supabase.from("payments").delete().or(`id.eq.${id},refund_of.eq.${id}`).select("id,contact_id,opportunity_id,booking_id");
+  if (error || !data?.length) return errorState("Pagamento non eliminato. Controlla che l'ultimo aggiornamento del database sia stato eseguito.");
+  const { contact_id, opportunity_id, booking_id } = data[0];
+  if (booking_id) { await syncManualBookingPayment(booking_id); revalidatePath(`/bookings/${booking_id}`); revalidatePath("/bookings"); }
+  refresh(contact_id ?? undefined, opportunity_id ?? undefined);
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------- spese

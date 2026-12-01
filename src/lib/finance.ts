@@ -103,6 +103,22 @@ export function manualPaymentStatus(totalCents: number | null, paymentsGross: nu
 }
 
 /**
+ * Quanto manca da incassare su una scheda: per una prenotazione vale il suo residuo (se non è annullata),
+ * altrimenti il residuo dell'evento una volta in fase "vinta".
+ */
+export function leadDueCents(
+  lead: { won: boolean; totalCents: number | null; booking?: { source: string; status: string; total_cents: number | null; paid_cents: number } | null },
+  payments: { kind: string; amount_cents: number; source?: string | null }[],
+): number {
+  const { booking } = lead;
+  if (booking) {
+    if (!["pending", "confirmed", "completed"].includes(booking.status)) return 0;
+    return bookingOutstandingCents(booking.total_cents, booking.source === "manual" ? 0 : booking.paid_cents, opportunityCollectedCents(payments.filter((p) => p.source === "manual")));
+  }
+  return lead.won ? outstandingCents(lead.totalCents, opportunityCollectedCents(payments)) : 0;
+}
+
+/**
  * Incassato di una scheda di vendita. Per una scheda nata da una prenotazione si segue la stessa regola del residuo:
  * incassato dichiarato dalla piattaforma + pagamenti registrati a mano (quelli della piattaforma sono lo stesso denaro).
  */

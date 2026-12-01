@@ -8,9 +8,9 @@ import { SubmitButton } from "@/components/submit-button";
 import { MoneyVat } from "@/components/money-vat";
 import { DEFAULT_VAT_RATE, parseEuro, splitStored, vatSplit } from "@/lib/money";
 import { ContactPicker } from "@/components/contact-picker";
-import { recordPayment, recordRefund, saveExpense, updatePayment } from "@/lib/actions/finance";
+import { deletePayment, recordPayment, recordRefund, saveExpense, updatePayment } from "@/lib/actions/finance";
 import { formatEuro, toRomeLocalInput } from "@/lib/format";
-import { Pencil } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { t } from "@/lib/i18n/it";
 import type { ActionState } from "@/lib/actions/shared";
 
@@ -110,10 +110,30 @@ function EditPaymentForm({ def, onDone }: { def: PaymentDefaults; onDone: () => 
   );
 }
 
-export const EditPaymentButton = ({ def }: { def: PaymentDefaults }) => (
+function DeletePaymentForm({ id, onDone }: { id: string; onDone: () => void }) {
+  const [state, action] = useActionState(deletePayment.bind(null, id), null as ActionState | null);
+  useEffect(() => { if (state?.ok) onDone(); }, [state, onDone]);
+  return (
+    <form action={action} className="space-y-3">
+      {state?.error && <p role="alert" className="text-sm text-brand">{state.error}</p>}
+      <div className="flex justify-end"><SubmitButton>{t.common.delete}</SubmitButton></div>
+    </form>
+  );
+}
+
+/** Matita e cestino di un pagamento. Il cestino c'è solo per quelli inseriti a mano. */
+export const PaymentButtons = ({ def }: { def: PaymentDefaults }) => (
+  <span className="inline-flex shrink-0 items-center">
   <Modal trigger={<><Pencil size={14} aria-hidden="true" /><span className="sr-only">Modifica pagamento</span></>} title="Modifica pagamento" variant="ghost" size="sm" triggerClassName="relative px-2">
     {(close) => <EditPaymentForm def={def} onDone={close} />}
   </Modal>
+  {def.source === "manual" && (
+    <Modal trigger={<><Trash2 size={14} aria-hidden="true" /><span className="sr-only">Elimina pagamento</span></>} title="Eliminare il pagamento?" variant="ghost" size="sm" triggerClassName="relative px-2"
+      description={`${formatEuro(def.amountCents)} non risulterà più registrato, insieme ai suoi eventuali rimborsi. Da usare per un pagamento aggiunto per errore.`}>
+      {(close) => <DeletePaymentForm id={def.id} onDone={close} />}
+    </Modal>
+  )}
+  </span>
 );
 
 export interface ExpenseDefaults {
