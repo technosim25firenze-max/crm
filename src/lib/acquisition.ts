@@ -3,10 +3,12 @@ import { normalizeSource, type Source } from "./sources";
 
 type Origin = { source?: string | null; channel?: string | null } | null | undefined;
 
-/** Origine di un lead o di un incasso: quella della trattativa, altrimenti quella del contatto. */
+/**
+ * Origine di un lead o di un incasso: quella scritta sulla scheda, anche se è "Sconosciuta" (è ciò che si vede aprendola).
+ * Quella del contatto vale solo per gli incassi senza scheda.
+ */
 export function originOf(deal: Origin, contact?: Origin): Source {
-  const s = normalizeSource(deal?.source);
-  return s === "unknown" ? normalizeSource(contact?.source) : s;
+  return normalizeSource(deal ? deal.source : contact?.source);
 }
 
 /** Viene dalla pubblicità Meta: annunci, referenze attribuite a Meta o modulo Meta. Il social organico non conta. */
@@ -38,20 +40,22 @@ export function slices(values: Map<Source, number>, top: Source[], label: (s: So
   return [...main, { label: "Altre origini", value: rest, color: "var(--chart-other)" }].filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
 }
 
-export interface CohortDeal { id: string; contact_id: string | null; booking_id: string | null; created_at: string; stageKind: string; total: number | null; source?: string | null; channel?: string | null }
+export interface CohortDeal { id: string; contact_id: string | null; booking_id: string | null; created_at: string; stageKind: string; total: number | null; event_date?: string | null; source?: string | null; channel?: string | null }
 
 /**
  * Prenotazioni portate dai lead Meta, ciascuna con il mese in cui il lead è arrivato (anche se la prenotazione è successiva).
  * Valgono la scheda del lead una volta "Prenotato" e le prenotazioni dal sito fatte dopo dallo stesso cliente.
+ * Stesso cliente e stessa data evento sono la stessa prenotazione: conta una volta, quella del sito (ha i pagamenti veri).
  */
 export function metaCohort<D extends CohortDeal>(deals: D[], isMeta: (d: D) => boolean, monthOf: (iso: string) => string) {
   const leads = deals.filter((d) => !d.booking_id && isMeta(d));
   const first = new Map<string, string>();
   for (const d of leads) if (d.contact_id && (!first.has(d.contact_id) || d.created_at < first.get(d.contact_id)!)) first.set(d.contact_id, d.created_at);
+  const online = deals.filter((d) => d.booking_id && d.stageKind === "won" && d.contact_id && first.has(d.contact_id) && d.created_at >= first.get(d.contact_id)!);
+  const sameEvent = (d: D) => d.contact_id != null && d.event_date != null && online.some((b) => b.contact_id === d.contact_id && b.event_date === d.event_date);
   const booked = [
-    ...leads.filter((d) => d.stageKind === "won").map((deal) => ({ deal, leadAt: deal.created_at })),
-    ...deals.filter((d) => d.booking_id && d.stageKind === "won" && d.contact_id && first.has(d.contact_id) && d.created_at >= first.get(d.contact_id)!)
-      .map((deal) => ({ deal, leadAt: first.get(deal.contact_id!)! })),
+    ...leads.filter((d) => d.stageKind === "won" && !sameEvent(d)).map((deal) => ({ deal, leadAt: deal.created_at })),
+    ...online.map((deal) => ({ deal, leadAt: first.get(deal.contact_id!)! })),
   ].map((x) => ({ ...x, month: monthOf(x.leadAt) }));
   return { leads, booked };
 }

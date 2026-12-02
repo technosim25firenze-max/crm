@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { cohortMoney, fromMetaAds, isMetaSpend, metaCohort, slices, topSources } from "@/lib/acquisition";
+import { cohortMoney, fromMetaAds, isMetaSpend, metaCohort, originOf, slices, topSources } from "@/lib/acquisition";
 
 describe("acquisizione", () => {
   it("riconosce clienti da Meta, escluso il social organico", () => {
     expect(fromMetaAds({ source: "meta_ads" })).toBe(true);
-    expect(fromMetaAds({ source: "unknown" }, { source: "referral_meta" })).toBe(true);
+    expect(fromMetaAds(undefined, { source: "referral_meta" })).toBe(true);
+    expect(originOf({ source: "unknown" }, { source: "direct" })).toBe("unknown"); // vale la scheda
     expect(fromMetaAds({ source: "instagram_organic" })).toBe(false);
     expect(fromMetaAds({ source: "google_ads" }, { source: "meta_ads" })).toBe(false);
   });
@@ -44,5 +45,16 @@ describe("ritorno sui lead", () => {
     const a = d("a", 1500_00), b = d("b", 1000_00);
     const r = cohortMoney([a, b], [a, b], () => 0, (x) => (x.id === "b" ? 1000_00 : 0));
     expect([r.collected / 500_00, r.total / 500_00]).toEqual([3, 5]);
+  });
+});
+
+describe("nessun doppio conteggio", () => {
+  it("lead segnato Prenotato e prenotazione del sito per lo stesso evento contano una volta", () => {
+    const base = { contact_id: "c1", stageKind: "won", total: 100, source: "meta_ads", event_date: "2026-12-10" };
+    const { booked } = metaCohort([
+      { ...base, id: "lead", booking_id: null, created_at: "2026-11-01T10:00:00Z" },
+      { ...base, id: "sito", booking_id: "b1", created_at: "2026-11-03T10:00:00Z" },
+    ], () => true, (iso) => iso.slice(0, 7));
+    expect(booked.map((x) => x.deal.id)).toEqual(["sito"]);
   });
 });
