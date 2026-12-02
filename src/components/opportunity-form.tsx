@@ -5,7 +5,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useNav } from "@/components/nav-provider";
 import { Modal } from "@/components/ui/dialog";
-import { chipClass, Field, Input, MoreFields, Select } from "@/components/ui";
+import { chipClass, Field, FieldGroup, FormFooter, FormSection, Input, MoreFields, Select } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { ContactPicker } from "@/components/contact-picker";
 import { MoneyVat } from "@/components/money-vat";
@@ -61,16 +61,17 @@ function EventTypeField({ types: used, initial, error }: { types: string[]; init
 }
 
 /** Fase iniziale (solo in creazione): parte da "Da contattare", ma si può scegliere qualunque fase. Invia `stage_id`. */
-function StageField({ kind, stages }: { kind: OppKind; stages: { id: string; name: string }[] }) {
+function StageField({ kind, stages, initial }: { kind: OppKind; stages: { id: string; name: string }[]; initial?: string }) {
   if (!stages.length) return null;
   return (
     <Field label={t.sales.initialStage}>
-      <Select key={kind} name="stage_id" defaultValue={stages[0].id}>{stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
+      <Select key={kind} name="stage_id" defaultValue={stages.some((s) => s.id === initial) ? initial : stages[0].id}>{stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
     </Field>
   );
 }
 
-function Form({ action, companies, def, preset, onDone, defaultKind = "event" }: {
+function Form({ action, companies, def, preset, onDone, defaultKind = "event", stageId }: {
+  stageId?: string;
   action: (p: ActionState | null, fd: FormData) => Promise<ActionState>; companies: { id: string; name: string }[]; def?: OppDefaults; preset?: { id: string; name: string } | null; onDone: () => void; defaultKind?: OppKind;
 }) {
   const [state, formAction] = useActionState(action, null);
@@ -92,14 +93,16 @@ function Form({ action, companies, def, preset, onDone, defaultKind = "event" }:
   const options = useLeadOptions();
   return (
     <form {...sticky} action={formAction} className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={t.sales.contact} error={e.contact_id} className="sm:col-span-2"><ContactPicker initial={def?.contact ?? preset} allowCreate={!def} /></Field>
-        <fieldset className="sm:col-span-2">
-          <legend className="mb-1.5 text-[13px] font-medium text-foreground/80">Come ci ha contattato</legend>
+      <FormSection title="Cliente">
+        <FieldGroup label={t.sales.contact} error={e.contact_id} className="sm:col-span-2"><ContactPicker initial={def?.contact ?? preset} allowCreate={!def} /></FieldGroup>
+        <FieldGroup label={`${t.sales.company} (facoltativa)`} className="sm:col-span-2"><CompanyPicker initial={def?.company_id ? { id: def.company_id, name: companies.find((c) => c.id === def.company_id)?.name ?? "Azienda collegata" } : null} /></FieldGroup>
+        <FieldGroup label="Come ci ha contattato" className="sm:col-span-2">
           <div className="flex flex-wrap gap-1.5">
             {Object.entries(CHANNELS).map(([k, l]) => <label key={k} className={chipClass}><input type="radio" name="channel" value={k} defaultChecked={def?.channel === k} className="sr-only" />{l}</label>)}
           </div>
-        </fieldset>
+        </FieldGroup>
+      </FormSection>
+      <FormSection title="Evento">
         <EventTypeField types={options?.types ?? []} initial={def?.event_type} error={e.event_type} />
         <Field label={t.sales.kind}>
           <Select name="kind" value={kind} onChange={(e) => setKind(parseKind(e.target.value))}>
@@ -108,18 +111,18 @@ function Form({ action, companies, def, preset, onDone, defaultKind = "event" }:
         </Field>
         <Field label={t.sales.eventDate} error={e.event_date}><DateInput name="event_date" defaultValue={def?.event_date ?? ""} /></Field>
         <Field label={t.sales.attendees} error={e.attendees}><Input name="attendees" inputMode="numeric" defaultValue={def?.attendees ?? ""} /></Field>
+        {!def && <StageField kind={kind} stages={options?.stages[kind] ?? []} initial={stageId} />}
         <MoneyVat className="sm:col-span-2" name="expected_value" label={t.sales.value}
           flat net={splitStored(def?.value_cents, def?.vat_cents).net} vat={splitStored(def?.value_cents, def?.vat_cents).vat} error={e.expected_value} />
-      </div>
+      </FormSection>
       <MoreFields open={!!def || !!(e.source || e.catering || e.name)}>
-        <Field label={`${t.sales.company} (facoltativa)`}><CompanyPicker initial={def?.company_id ? { id: def.company_id, name: companies.find((c) => c.id === def.company_id)?.name ?? "" } : null} /></Field>
         <Field label={t.sales.sourceLabel} error={e.source}>
           <Select name="source" defaultValue={def ? normalizeSource(def.source) : ""}>
             {!def && <option value="">Come il contatto</option>}
             {SOURCE_CHOICES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
           </Select>
         </Field>
-        <Field label="Luogo (vuoto = in sede)" className="sm:col-span-2"><Input name="location" defaultValue={def?.location ?? ""} placeholder="Es. Villa Medicea, Firenze" /></Field>
+        <Field label="Luogo (vuoto = in sede)"><Input name="location" defaultValue={def?.location ?? ""} placeholder="Es. Villa Medicea, Firenze" /></Field>
         <Field label="Catering">
           <Select name="catering_mode" value={catering} onChange={(ev) => setCatering(ev.target.value)}>
             <option value="none">Nessuno</option><option value="included">Incluso nel valore</option><option value="separate">Preventivato a parte</option>
@@ -130,11 +133,10 @@ function Form({ action, companies, def, preset, onDone, defaultKind = "event" }:
             <Input name="catering" inputMode="decimal" placeholder="0,00" defaultValue={centsToField(def?.catering_cents)} />
           </Field>
         ) : <span className="hidden sm:block" />}
-        {!def && <StageField kind={kind} stages={options?.stages[kind] ?? []} />}
-        <Field label={t.sales.name} error={e.name}><Input name="name" defaultValue={def?.name} placeholder="Automatico" /></Field>
+        <Field label={t.sales.name} error={e.name} className="sm:col-span-2"><Input name="name" defaultValue={def?.name} placeholder="Automatico" /></Field>
       </MoreFields>
       {state?.error && <p role="alert" className="text-sm text-brand">{state.error}</p>}
-      <div className="flex justify-end"><SubmitButton>{t.common.save}</SubmitButton></div>
+      <FormFooter><SubmitButton>{t.common.save}</SubmitButton></FormFooter>
     </form>
   );
 }
@@ -142,6 +144,13 @@ function Form({ action, companies, def, preset, onDone, defaultKind = "event" }:
 export const NewOpportunityButton = ({ companies, preset, variant, kind, menu }: { menu?: boolean; kind?: OppKind; companies: { id: string; name: string }[]; preset?: { id: string; name: string } | null; variant?: "primary" | "secondary" }) => (
   <Modal trigger={t.sales.newOpp} title={t.sales.newOpp} variant={variant} menu={menu}>
     {(close) => <Form action={createOpportunity} companies={companies} preset={preset} defaultKind={kind} onDone={close} />}
+  </Modal>
+);
+
+/** Nuovo lead dalla bacheca, già nella fase della colonna scelta (`stageId` null = chiuso). */
+export const NewLeadInStage = ({ stageId, stageName, kind, onClose }: { stageId: string | null; stageName?: string; kind: OppKind; onClose: () => void }) => (
+  <Modal open={stageId != null} onOpenChange={(open) => { if (!open) onClose(); }} title={stageName ? `${t.sales.newOpp} · ${stageName}` : t.sales.newOpp}>
+    <Form action={createOpportunity} companies={[]} defaultKind={kind} stageId={stageId ?? undefined} onDone={onClose} />
   </Modal>
 );
 

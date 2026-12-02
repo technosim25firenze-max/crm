@@ -4,7 +4,7 @@ import { DateTimeInput } from "@/components/date-input";
 import { useActionState, useEffect, useState } from "react";
 import { MoneyVat } from "@/components/money-vat";
 import { Modal } from "@/components/ui/dialog";
-import { Field, Input, Select, Textarea, type ButtonVariant } from "@/components/ui";
+import { Field, Input, Select, Textarea, type ButtonVariant, FieldGroup } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { ContactPicker, type NewContactSeed } from "@/components/contact-picker";
 import { createManualBooking, createContactFromBooking, linkToContact, updateManualBooking } from "@/lib/actions/bookings";
@@ -30,7 +30,7 @@ function BookingForm({ resources, canPay, preset, def, onDone }: Props & { onDon
   const e = state?.fieldErrors ?? {};
   return (
     <form {...sticky} action={formAction} className="space-y-4">
-      {!def && <Field label={t.sales.contact} error={e.contact_id}><ContactPicker initial={preset} allowCreate /></Field>}
+      {!def && <FieldGroup label={t.sales.contact} error={e.contact_id}><ContactPicker initial={preset} allowCreate /></FieldGroup>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Quando" error={e.starts_at}><DateTimeInput name="starts_at" defaultValue={def?.starts_local ?? now} required /></Field>
         <Field label={t.bookingsPage.duration} error={e.duration}>
@@ -79,7 +79,7 @@ function LinkForm({ entity, id, suggest, seed, onDone }: { entity: "booking" | "
   useEffect(() => { if (state?.ok) onDone(); }, [state, onDone]);
   return (
     <form {...sticky} action={action} className="space-y-4">
-      <Field label={t.sales.contact} error={state?.fieldErrors?.contact_id}><ContactPicker allowCreate suggest={suggest} seed={seed} /></Field>
+      <FieldGroup label={t.sales.contact} error={state?.fieldErrors?.contact_id}><ContactPicker allowCreate suggest={suggest} seed={seed} /></FieldGroup>
       {state?.error && <p role="alert" className="text-sm text-brand">{state.error}</p>}
       <div className="flex justify-end"><SubmitButton>{t.common.save}</SubmitButton></div>
     </form>

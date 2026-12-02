@@ -3,13 +3,14 @@ import { useStickyForm } from "@/components/sticky-form";
 import { DateInput, DateTimeInput } from "@/components/date-input";
 import { useActionState, useEffect, useState } from "react";
 import { Modal } from "@/components/ui/dialog";
-import { Field, Input, Select, Textarea } from "@/components/ui";
+import { Field, Input, Select, Textarea, FieldGroup } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { MoneyVat } from "@/components/money-vat";
 import { DEFAULT_VAT_RATE, parseEuro, splitStored, vatSplit } from "@/lib/money";
 import { ContactPicker } from "@/components/contact-picker";
-import { deletePayment, recordPayment, recordRefund, saveExpense, updatePayment } from "@/lib/actions/finance";
-import { formatEuro, toRomeLocalInput } from "@/lib/format";
+import { addMetaSpend, deletePayment, recordPayment, recordRefund, saveExpense, updatePayment } from "@/lib/actions/finance";
+import { lastMonths } from "@/lib/finance";
+import { formatEuro, monthName, toRomeLocalInput } from "@/lib/format";
 import { Pencil, Trash2 } from "lucide-react";
 import { t } from "@/lib/i18n/it";
 import type { ActionState } from "@/lib/actions/shared";
@@ -44,7 +45,7 @@ function PaymentForm({ preset, events = [], onDone }: { preset?: PaymentPreset; 
             <Select name="opportunity_id" defaultValue=""><option value="">Nessun evento</option>{events.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</Select>
           </Field>
         )}
-        <Field label={t.finance.contact} className="sm:col-span-2"><ContactPicker initial={preset?.contact} /></Field>
+        <FieldGroup label={t.finance.contact} className="sm:col-span-2"><ContactPicker initial={preset?.contact} /></FieldGroup>
       </div>
       {state?.warning && (
         <div className="rounded-control border border-warning/30 bg-warning-soft p-3 text-sm">
@@ -186,4 +187,27 @@ export const NewExpenseButton = ({ variant = "primary", menu, ...p }: ExpensePro
 );
 export const EditExpenseButton = (p: ExpenseProps) => (
   <Modal trigger={t.common.edit} title="Modifica spesa" variant="secondary" menu>{(close) => <ExpenseForm {...p} onDone={close} />}</Modal>
+);
+
+function MetaSpendForm({ onDone }: { onDone: () => void }) {
+  const [state, action] = useActionState(addMetaSpend, null as ActionState | null);
+  const sticky = useStickyForm();
+  const [months] = useState(() => lastMonths(toRomeLocalInput().slice(0, 10), 24).reverse());
+  useEffect(() => { if (state?.ok) onDone(); }, [state, onDone]);
+  return (
+    <form {...sticky} action={action} className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Mese" error={state?.fieldErrors?.month}><Select name="month" defaultValue={months[0]} className="capitalize">{months.map((k) => <option key={k} value={k}>{monthName(k)}</option>)}</Select></Field>
+        <Field label="Spesa (€)" error={state?.fieldErrors?.amount}><Input name="amount" inputMode="decimal" placeholder="0,00" autoFocus required /></Field>
+      </div>
+      {state?.error && <p role="alert" className="text-sm text-brand">{state.error}</p>}
+      <div className="flex justify-end"><SubmitButton>{t.common.save}</SubmitButton></div>
+    </form>
+  );
+}
+
+export const MetaSpendButton = () => (
+  <Modal trigger="Aggiungi spesa Meta" title="Spesa Meta del mese" description="L'importo si somma a quelli già inseriti per il mese. Per correggerlo usa la scheda Spese.">
+    {(close) => <MetaSpendForm onDone={close} />}
+  </Modal>
 );

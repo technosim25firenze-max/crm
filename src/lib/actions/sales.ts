@@ -6,6 +6,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import { can } from "@/lib/permissions";
+import { CONTACT_STAGES } from "@/lib/staleness";
 import { t } from "@/lib/i18n/it";
 import { romeDayKey, romeLocalToUtc } from "@/lib/format";
 import { dateField, euroField, grossCents, intField, uuid, vatRateOf } from "./fields";
@@ -193,7 +194,7 @@ export async function moveOpportunity(id: string, stageId: string, lostReason?: 
   const supabase = await createClient();
   const [{ data: stage }, { data: before }] = await Promise.all([
     supabase.from("pipeline_stages").select("id,name,kind").eq("id", stageId).single(),
-    supabase.from("opportunities").select("stage_id,agreed_value_cents,expected_value_cents,pipeline_stages(name)").eq("id", id).single(),
+    supabase.from("opportunities").select("stage_id,contact_id,agreed_value_cents,expected_value_cents,pipeline_stages(name)").eq("id", id).single(),
   ]);
   if (!stage) return errorState();
   const reason = lostReason?.trim().slice(0, 200);
@@ -202,11 +203,14 @@ export async function moveOpportunity(id: string, stageId: string, lostReason?: 
   if (stage.kind === "lost") patch.lost_reason = reason;
   // Spostamento diretto in "Prenotato": il valore già indicato diventa il valore concordato.
   if (stage.kind === "won" && before?.agreed_value_cents == null && before?.expected_value_cents != null) patch.agreed_value_cents = before.expected_value_cents;
+  const contacted = CONTACT_STAGES.includes(stage.name) && before?.stage_id !== stageId ? new Date().toISOString() : null;
+  if (contacted) patch.last_contact_at = contacted;
   const { error } = await supabase.from("opportunities").update(patch).eq("id", id);
   if (error) return errorState(/pipeline/i.test(error.message) ? t.common.genericError : undefined);
   const from = (before?.pipeline_stages as unknown as { name: string } | null)?.name;
   await logActivity(supabase, { opportunity_id: id, type: "stage", summary: `Fase: ${from ?? "—"} → ${stage.name}` });
-  revalidatePath("/sales"); revalidatePath(`/sales/${id}`);
+  if (contacted && before?.contact_id) await supabase.from("contacts").update({ last_contact_at: contacted }).eq("id", before.contact_id);
+  revalidatePath("/sales"); revalidatePath(`/sales/${id}`); revalidatePath("/contacts", "layout"); revalidatePath("/dashboard");
   return { ok: true };
 }
 

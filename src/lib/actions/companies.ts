@@ -43,7 +43,31 @@ export async function updateCompany(id: string, _: ActionState | null, fd: FormD
   const { error } = await supabase.from("companies").update(payload).eq("id", id);
   if (error) return errorState();
   await logActivity(supabase, { company_id: id, type: "updated", summary: "Dati dell'azienda aggiornati" });
-  revalidatePath(`/companies/${id}`);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Collega (o cambia, o toglie) l'azienda di un lead; il referente del lead viene collegato anche all'azienda. */
+export async function setOpportunityCompany(opportunityId: string, _: ActionState | null, fd: FormData): Promise<ActionState> {
+  const supabase = await createClient();
+  const company = await resolveCompany(supabase, fd);
+  if (company.error) return errorState(company.error);
+  const { data, error } = await supabase.from("opportunities").update({ company_id: company.id ?? null }).eq("id", opportunityId).select("contact_id").single();
+  if (error || !data) return errorState();
+  if (company.id && data.contact_id) await supabase.from("company_contacts").upsert({ company_id: company.id, contact_id: data.contact_id }, { onConflict: "company_id,contact_id", ignoreDuplicates: true });
+  await logActivity(supabase, { opportunity_id: opportunityId, type: "updated", summary: company.id ? "Azienda collegata" : "Azienda scollegata" });
+  revalidatePath(`/sales/${opportunityId}`); revalidatePath("/sales"); revalidatePath("/companies");
+  return { ok: true };
+}
+
+export async function renameCompany(id: string, raw: string): Promise<ActionState> {
+  const parsed = companySchema.shape.name.safeParse(raw.trim());
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? t.validation.required };
+  const supabase = await createClient();
+  const { error } = await supabase.from("companies").update({ name: parsed.data }).eq("id", id);
+  if (error) return errorState();
+  await logActivity(supabase, { company_id: id, type: "updated", summary: "Nome dell'azienda modificato" });
+  revalidatePath("/", "layout"); // il nome compare in bacheca, lead ed elenchi
   return { ok: true };
 }
 

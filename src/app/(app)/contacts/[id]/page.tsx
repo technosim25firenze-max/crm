@@ -143,6 +143,8 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
             <dl>
               <InlineField key={`p${c.phone}`} label={t.contacts.phone} type="tel" value={c.phone ?? ""} display={c.phone} action={save("phone")} />
               <InlineField key={`e${c.email}`} label={t.contacts.email} type="email" value={c.email ?? ""} display={c.email && <span className="break-all">{c.email}</span>} action={save("email")} />
+              <div className="flex justify-between gap-4 border-b border-border py-2 text-sm"><dt className="text-muted">Creato il</dt><dd className="font-medium tabular-nums">{formatDate(c.created_at)}</dd></div>
+              <div className="flex justify-between gap-4 border-b border-border py-2 text-sm"><dt className="text-muted">Ultimo contatto</dt><dd className="font-medium tabular-nums">{formatDate(c.last_contact_at)}</dd></div>
               <InlineField key={`b${c.birthday}`} label="Compleanno" type="date" value={c.birthday ?? ""} display={c.birthday ? formatDate(c.birthday) : null} action={save("birthday")} />
               <InlineField key={`x${c.sim_preferences}`} label="Preferenze" placeholder="Auto, piste, giorni…" value={c.sim_preferences ?? ""} display={c.sim_preferences} action={save("sim_preferences")} />
               <InlineField extra={<Link href={sourceHref(c.source)} className="text-xs underline hover:text-foreground">vedi tutti</Link>} key={`s${c.source}`} label={t.contacts.source} type="select" value={normalizeSource(c.source)} options={SOURCE_CHOICES} display={sourceLabel(c.source)} action={save("source")} />

@@ -11,7 +11,7 @@ Come applichiamo in questa app i principi di [`DESIGN.md`](./DESIGN.md) (obietti
 1. **Tema**: chiaro "vetro". Sfondo grigio argento con riflessi fermi (`body::before`), pannelli con la classe `glass` (già in `Card`). Menu e finestre usano `bg-popover` (opaco); riquadri interni `bg-subtle`; stati al passaggio `bg-hover`. Il logo è bianco: va sempre su `bg-ink`. Il vetro non va sulle schede ripetute (bacheca): rallenta.
 2. **Tipografia**: Inter senza varianti, titoli pagina 28px con tracking negativo, numeri in evidenza grandi e di peso normale con `tabular-nums`.
 3. **Colore**: rosso `brand` per azione principale, stato attivo ed errori; `success`, `warning`, `info`, `violet` solo per dati (numeri, grafici, esiti).
-4. **Numeri e grafici**: `Stat` (`components/stat.tsx`) con variazione e mini andamento; `TrendChart` (`components/charts.tsx`) per l'andamento. Curve morbide con sfumatura.
+4. **Numeri e grafici**: `Stat` (`components/stat.tsx`) con variazione e mini andamento; `TrendChart` (`components/charts.tsx`) per l'andamento. Curve morbide con sfumatura. `Donut` per le quote (massimo 5 voci più «Altre», colori `--chart-1…5`), `Panel` e `BarList` (`components/panel.tsx`) per riquadri e classifiche, classe `data-table` per le tabelle.
 5. **Dettagli**: bordi `border-border`, raggi controlli 12px, card 20px, modali 24px.
 6. **Movimento**: breve. Ingresso pagina `rise-in`, numeri che scorrono (`AnimatedNumber`) e si mettono a fuoco (`blur-in`), grafici che si disegnano (`reveal`). Solo CSS, salvo il conteggio dei numeri. `prefers-reduced-motion` disattiva tutto.
 7. **Icone**: solo Lucide (`lucide-react`).

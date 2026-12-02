@@ -6,7 +6,9 @@ import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { t } from "@/lib/i18n/it";
+import { romeDayKey, romeLocalToUtc } from "@/lib/format";
 import { dateField } from "./fields";
+import { resolveCompany } from "./company-link";
 import { errorState, findDuplicates, logActivity, logLater, parseForm, type ActionState } from "./shared";
 
 const kinds = ["b2c", "b2b", "partner", "supplier"] as const;
@@ -18,7 +20,8 @@ const contactSchema = z.object({
   last_name: text(100),
   email: z.email(t.validation.email).max(200).optional(),
   phone: text(40),
-  company_name: text(200),
+  created_on: dateField,
+  last_contact_on: dateField,
   kind: z.enum(kinds).default("b2c"),
   source: z.enum(sources).default("unknown"),
   birthday: dateField,
@@ -45,20 +48,23 @@ export async function createContact(_: ActionState | null, fd: FormData): Promis
     const duplicates = await findDuplicates(supabase, parsed.data.email, parsed.data.phone);
     if (duplicates.length) return { duplicates };
   }
-  const { company_name, note, marketing, ...contact } = parsed.data;
-  const { data, error } = await supabase.from("contacts").insert(contact).select("id").single();
+  const { note, marketing, created_on, last_contact_on, ...contact } = parsed.data;
+  // Date scelte nel modulo: oggi = adesso, un giorno passato = mezzogiorno (ora di Roma).
+  const today = romeDayKey(new Date());
+  if (created_on && created_on > today) return { fieldErrors: { created_on: t.validation.date } };
+  if (last_contact_on && last_contact_on > today) return { fieldErrors: { last_contact_on: t.validation.date } };
+  const at = (day?: string) => (!day || day === today ? new Date() : romeLocalToUtc(`${day}T12:00`) ?? new Date()).toISOString();
+  const createdAt = at(created_on);
+  const lastContactAt = last_contact_on ? at(last_contact_on) : createdAt;
+  const company = await resolveCompany(supabase, fd);
+  if (company.error) return errorState(company.error);
+  const { data, error } = await supabase.from("contacts").insert({ ...contact, created_at: createdAt, last_contact_at: lastContactAt }).select("id").single();
   if (error || !data) return errorState();
   // Nota, consenso e azienda sono indipendenti: si salvano insieme.
   await Promise.all([
-    note ? getProfile().then((me) => supabase.from("notes").insert({ contact_id: data.id, body: note, author_id: me.id })) : null,
+    note ? getProfile().then((me) => supabase.from("notes").insert({ contact_id: data.id, body: note, author_id: me.id, created_at: lastContactAt })) : null,
     marketing ? getProfile().then((me) => (can(me.role, "consents.record") ? writeConsent(supabase, data.id, true, "Dichiarato alla creazione del cliente") : null)) : null,
-    company_name ? (async () => {
-      // Riusa l'azienda con lo stesso nome (senza distinguere maiuscole), altrimenti la crea.
-      const pattern = company_name.replace(/[\\%_]/g, "\\$&");
-      let companyId = (await supabase.from("companies").select("id").ilike("name", pattern).limit(1).maybeSingle()).data?.id;
-      if (!companyId) companyId = (await supabase.from("companies").insert({ name: company_name, first_contact_at: new Date().toISOString() }).select("id").single()).data?.id;
-      if (companyId) await supabase.from("company_contacts").upsert({ contact_id: data.id, company_id: companyId });
-    })() : null,
+    company.id ? supabase.from("company_contacts").upsert({ contact_id: data.id, company_id: company.id }) : null,
   ]);
   logLater(supabase, { contact_id: data.id, type: "created", summary: "Contatto creato" });
   revalidatePath("/contacts");

@@ -156,7 +156,7 @@ export const it = {
     stripeTitle: "Incassi Stripe", stripeHint: "Totale = incassato − commissioni Stripe − IVA. Dati al netto dei rimborsi.",
     stripeMissingFee: "Commissione non nota per {n} incassi (serve STRIPE_SECRET_KEY).",
     stripe: { collected: "Totale incassato", fee: "Commissioni Stripe", vat: "IVA", total: "Totale" },
-    title: "Soldi", tabs: { summary: "Riepilogo", payments: "Incassi", expenses: "Spese" },
+    title: "Soldi", tabs: { summary: "Riepilogo", sources: "Clienti e Meta", payments: "Incassi", expenses: "Spese" },
     collected: "Incassato", collectedGross: "Incassato (IVA inclusa)", collectedNet: "Incassato (IVA esclusa)", vat: "IVA", refunds: "Rimborsi", avgTicket: "Scontrino medio", count: "Incassi",
     byMethod: "Per metodo di pagamento", outstanding: "Da incassare", outstandingHint: "Trattative acquisite e prenotazioni con un residuo.",
     nothingOutstanding: "Nessun importo in sospeso.", expensesTotal: "Spese (IVA esclusa)", margin: "Margine di contribuzione stimato",

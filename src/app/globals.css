@@ -25,6 +25,14 @@
   --violet: #5d3fbd;
   --ink: #181a20;                        /* fondo scuro per il logo (è bianco) */
 
+  /* Serie dei grafici a categorie, in ordine fisso (palette verificata per il daltonismo) */
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
+  --chart-5: #e87ba4;
+  --chart-other: #9a9ca5;
+
   /* Raggi: controlli 12px, card 20px, modali 24px */
   --radius-control: 0.75rem;
   --radius-card: 1.25rem;
@@ -125,3 +133,12 @@ select {
 /* Barra di avanzamento in alto durante i cambi pagina */
 @keyframes progress { from { transform: scaleX(0.05); } to { transform: scaleX(0.9); } }
 .progress-bar { position: fixed; inset: 0 0 auto 0; z-index: 60; height: 2px; background: var(--brand); transform-origin: left; animation: progress 4s cubic-bezier(0.1, 0.6, 0.3, 1) forwards; }
+
+/* Tabelle dati: intestazioni leggere, righe ariose, importi allineati. */
+.data-table { width: 100%; font-size: 0.875rem; text-align: left; }
+.data-table th { padding: 0.75rem 1.25rem; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; border-bottom: 1px solid var(--border); }
+.data-table td { padding: 0.875rem 1.25rem; vertical-align: middle; }
+.data-table tbody tr { border-bottom: 1px solid var(--border); transition: background-color var(--duration); }
+.data-table tbody tr:last-child { border-bottom: 0; }
+.data-table tbody tr:hover { background: var(--hover); }
+.data-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

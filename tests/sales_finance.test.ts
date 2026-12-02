@@ -24,17 +24,17 @@ beforeAll(async () => {
 });
 
 describe("pipeline di default", () => {
-  it("due pipeline (Eventi e Individui) con le stesse 11 fasi in italiano: una chiusa (acquisita) e una persa", async () => {
+  it("due pipeline (Eventi e Individui) con le stesse 12 fasi in italiano: una chiusa (acquisita) e una persa", async () => {
     expect((await db.query<{ n: number }>("select count(*)::int n from pipelines")).rows[0].n).toBe(2);
     const names = async (k: string) => (await db.query<{ name: string }>("select s.name from pipeline_stages s join pipelines p on p.id=s.pipeline_id where p.kind=$1 order by s.position", [k])).rows.map((r) => r.name);
     expect(await names("individuals")).toEqual(await names("sales"));
-    expect(Object.keys(b2b.stages)).toHaveLength(11);
+    expect(Object.keys(b2b.stages)).toHaveLength(12);
     const kinds = (await db.query<{ kind: string }>("select kind from pipeline_stages where pipeline_id=$1 and kind<>'open'", [b2b.pipeline])).rows.map((r) => r.kind).sort();
     expect(kinds).toEqual(["lost", "won"]);
     expect(b2b.stages["Prenotato"]).toBeDefined();
     expect(b2b.stages["Da contattare"]).toBeDefined();
     const order = (await db.query<{ name: string }>("select name from pipeline_stages where pipeline_id=$1 order by position", [b2b.pipeline])).rows.map((r) => r.name);
-    expect(order).toEqual(["Da contattare", "Chiamato", "Da richiamare", "Messaggio inviato", "Follow-up", "Trattativa in corso", "Visita prenotata", "Invia preventivo", "Preventivo inviato", "Prenotato", "Non interessato"]);
+    expect(order).toEqual(["Da contattare", "Chiamato", "Da richiamare", "Messaggio inviato", "Follow-up", "Trattativa in corso", "Visita prenotata", "Invia preventivo", "Preventivo inviato", "Prenotato", "Non interessato", "Da riattivare"]);
   });
 });
 

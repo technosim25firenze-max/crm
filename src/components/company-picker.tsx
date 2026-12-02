@@ -17,6 +17,7 @@ export function CompanyPicker({ initial, allowCreate = true, required = false, n
   const [hits, setHits] = useState<Hit[]>([]);
   const [searched, setSearched] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [fresh, setFresh] = useState<string | null>(null); // nome già scritto: sarà la nuova azienda
   const seq = useRef(0);
   const box = useRef<HTMLDivElement>(null);
 
@@ -39,6 +40,19 @@ export function CompanyPicker({ initial, allowCreate = true, required = false, n
         <input type="hidden" name={name} value={selected.id} />
         <span className="truncate font-medium">{selected.name}</span>
         <button type="button" aria-label={t.common.remove} onClick={() => setSelected(null)} className="text-muted hover:text-brand"><X size={14} /></button>
+      </div>
+    );
+  }
+  if (fresh) {
+    return (
+      <div className="space-y-1">
+        <div className="flex h-10 items-center gap-2 rounded-control border border-border bg-surface px-3 text-sm">
+          <input type="hidden" name="new_company_name" value={fresh} />
+          <span className="truncate font-medium">{fresh}</span>
+          <span className="ml-auto shrink-0 rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success">Nuova</span>
+          <button type="button" aria-label={t.common.remove} onClick={() => setFresh(null)} className="text-muted hover:text-brand"><X size={14} /></button>
+        </div>
+        <p className="text-xs text-muted">{t.company.newInlineHint}</p>
       </div>
     );
   }
@@ -67,7 +81,7 @@ export function CompanyPicker({ initial, allowCreate = true, required = false, n
           {searched && hits.length === 0 && <li className="px-3 py-2 text-sm text-muted">{t.company.noResults}</li>}
           {allowCreate && (
             <li className="border-t border-border">
-              <button type="button" onClick={() => { setCreating(true); setOpen(false); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium hover:bg-hover"><Plus size={14} />{t.contacts.newCompany}</button>
+              <button type="button" onClick={() => { if (q.trim()) setFresh(q.trim()); else setCreating(true); setOpen(false); }} className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium hover:bg-hover"><Plus size={14} />{q.trim() ? <span className="truncate">Crea “{q.trim()}”</span> : t.contacts.newCompany}</button>
             </li>
           )}
         </ul>

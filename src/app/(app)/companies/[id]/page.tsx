@@ -12,7 +12,8 @@ import { DocumentsPanel, NotesPanel } from "@/components/panels";
 import { SubmitButton } from "@/components/submit-button";
 import { ContactActions } from "@/components/contact-actions";
 import { NewOpportunityButton } from "@/components/opportunity-form";
-import { archiveCompany, linkContactCompany, unlinkContactCompany } from "@/lib/actions/companies";
+import { InlineField } from "@/components/inline-field";
+import { archiveCompany, renameCompany, linkContactCompany, unlinkContactCompany } from "@/lib/actions/companies";
 import { loadPeople, signDocuments } from "@/lib/people";
 import { dealTitle, formatDate, formatEuro } from "@/lib/format";
 import { dealTotal } from "@/lib/marketing-fee";
@@ -88,10 +89,15 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
           )}
           <NotesPanel parent={{ company_id: id }} notes={(notes.data ?? []) as Note[]} people={people} userId={profile.id} canModerate={canModerate} />
         </div>
+        <div className="space-y-4">
+        <Card className="px-5 py-2">
+          <dl><InlineField key={co.name} label="Nome azienda" value={co.name} display={co.name} action={renameCompany.bind(null, id)} /></dl>
+        </Card>
         <section className="space-y-2">
           <h2 className="text-sm font-semibold">{t.contacts.tabs.documents}</h2>
           <DocumentsPanel parent={{ company_id: id }} docs={docs} signed={await signDocuments(supabase, docs)} canModerate={canModerate} />
         </section>
+        </div>
       </div>
     </>
   );

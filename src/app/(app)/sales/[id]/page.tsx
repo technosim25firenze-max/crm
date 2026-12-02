@@ -6,6 +6,7 @@ import Link from "@/components/nav-link";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { ActionMenu, menuItemClass } from "@/components/action-menu";
 import { ConfirmButton } from "@/components/forms";
+import { CompanyLinkButton } from "@/components/company-link-button";
 import { ContactActions } from "@/components/contact-actions";
 import { InlineField } from "@/components/inline-field";
 import { StageBar } from "@/components/stage-bar";
@@ -25,7 +26,7 @@ import { updateContactField } from "@/lib/actions/contacts";
 import { normalizeSource, SOURCE_CHOICES, sourceHref, sourceLabel } from "@/lib/sources";
 import { loadPeople, signDocuments } from "@/lib/people";
 import { buildThread } from "@/lib/thread";
-import { staleness } from "@/lib/staleness";
+import { cardStaleness } from "@/lib/staleness";
 import { leadDueCents, opportunityCollectedCents, outstandingCents, type PaymentRow } from "@/lib/finance";
 import { CollectDueButton } from "@/components/collect-button";
 import { centsToField } from "@/lib/money";
@@ -99,7 +100,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
   const today = romeDayKey(new Date());
   const hoursVal = o.duration_minutes ? String(o.duration_minutes / 60).replace(".", ",") : "";
   const thread = buildThread({ notes: (notesRes.data ?? []) as Note[], payments: pays, activities: (actsRes.data ?? []) as Activity[], leadCreatedAt: o.created_at });
-  const stale = stage.kind === "open" ? staleness(o.last_contact_at) : null;
+  const stale = cardStaleness(stage, o.last_contact_at);
   const save = (field: OppField) => updateOpportunityField.bind(null, id, field);
   const title = dealTitle(company?.name, contact?.display_name, o.name);
   const edit = (
@@ -115,6 +116,7 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
           <ActionMenu>
             {finance && <CollectDueButton opportunityId={id} name={title} due={leadDueCents({ won: stage.kind === "won", totalCents: total, booking }, pays)} />}
             {edit}
+            <CompanyLinkButton menu opportunityId={id} company={company} />
             <form action={duplicateOpportunity.bind(null, id)}><button type="submit" className={menuItemClass}>{t.sales.duplicate}</button></form>
             {canModerate && !booking && <ConfirmButton menu label={t.common.delete} title={t.sales.deleteTitle} body={t.sales.deleteBody} action={deleteOpportunity.bind(null, id)} />}
           </ActionMenu>
@@ -136,7 +138,6 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <Link href={`/contacts/${contact.id}`} className="text-base font-semibold hover:underline">{contact.display_name}</Link>
-                    {company && <p className="text-sm text-muted"><Link href={`/companies/${company.id}`} className="hover:underline">{company.name}</Link></p>}
                   </div>
                   <ContactActions phone={contact.phone ?? company?.phone} email={contact.email ?? company?.email} />
                 </div>
@@ -156,6 +157,10 @@ export default async function OpportunityPage({ params }: { params: Promise<{ id
                 {company && <ContactActions phone={company.phone} email={company.email} />}
               </div>
             )}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm">
+              <span className="text-muted">{t.sales.company}: {company ? <Link href={`/companies/${company.id}`} className="font-medium text-foreground hover:underline">{company.name}</Link> : "nessuna"}</span>
+              <CompanyLinkButton opportunityId={id} company={company} />
+            </div>
             {others.length > 0 && (
               <ul className="mt-3 space-y-2 border-t border-border pt-3">
                 {others.map((p) => (

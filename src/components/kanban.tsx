@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
+import { NewLeadInStage } from "@/components/opportunity-form";
+import { parseKind } from "@/lib/pipelines";
 import Link from "@/components/nav-link";
 import { useNav } from "@/components/nav-provider";
 import { Badge, Input } from "@/components/ui";
@@ -13,7 +15,7 @@ import { moveOpportunity } from "@/lib/actions/sales";
 import { formatDate, formatEuro } from "@/lib/format";
 import { relativeDay } from "@/lib/leads";
 import { searchRows } from "@/lib/search";
-import { STALE_CARD, type Staleness } from "@/lib/staleness";
+import { CONTACT_STAGES, NEVER_STALE_STAGES, STALE_CARD, type Staleness } from "@/lib/staleness";
 import { t } from "@/lib/i18n/it";
 
 export interface KStage { id: string; name: string; kind: "open" | "won" | "lost" }
@@ -45,6 +47,7 @@ export function Kanban({ stages, initial, canPay, today, board: key }: { stages:
   const [closing, setClosing] = useState<{ id: string; stageId: string; name: string; totalCents: number | null; vatCents?: number | null; canPay: boolean } | null>(null);
   const [, start] = useTransition();
   const [over, setOver] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const { ref: board, start: startDragScroll } = useDragScroll<HTMLDivElement>();
   const router = useRouter();
@@ -91,11 +94,14 @@ export function Kanban({ stages, initial, canPay, today, board: key }: { stages:
   function move(id: string, stageId: string, lostReason?: string, silent = false) {
     const from = items.find((i) => i.id === id);
     if (!from) return;
-    setItems((cur) => cur.map((i) => (i.id === id ? { ...i, stage_id: stageId } : i)));
+    // La scheda torna bianca subito, senza aspettare il server.
+    const target = stages.find((s) => s.id === stageId)?.name ?? "";
+    const fresh = CONTACT_STAGES.includes(target) ? { stale: null, last_contact_day: today } : NEVER_STALE_STAGES.includes(target) ? { stale: null } : {};
+    setItems((cur) => cur.map((i) => (i.id === id ? { ...i, stage_id: stageId, ...fresh } : i)));
     setError(null); setUndo(null);
     start(async () => {
       const r = await moveOpportunity(id, stageId, lostReason);
-      if (!r.ok) { setItems((cur) => cur.map((i) => (i.id === id ? { ...i, stage_id: from.stage_id } : i))); setError(r.error ?? t.common.genericError); return; }
+      if (!r.ok) { setItems((cur) => cur.map((i) => (i.id === id ? from : i))); setError(r.error ?? t.common.genericError); return; }
       // Annullare non si propone per una scheda che era "non interessato": servirebbe di nuovo il motivo.
       if (!silent && stages.find((s) => s.id === from.stage_id)?.kind !== "lost") setUndo({ id, from: from.stage_id, text: `${from.title} → ${stages.find((s) => s.id === stageId)?.name}` });
     });
@@ -144,7 +150,9 @@ export function Kanban({ stages, initial, canPay, today, board: key }: { stages:
               onDragOver={(e) => { e.preventDefault(); setOver(s.id); }}
               onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null); }}
               onDrop={(e) => { e.preventDefault(); setOver(null); setDragging(null); requestMove(e.dataTransfer.getData("text/plain"), s.id); }}
-              className={`flex max-h-[max(24rem,calc(100dvh-15rem))] w-68 shrink-0 flex-col rounded-card border bg-subtle p-2 transition-colors ${over === s.id && dragging ? "border-brand bg-brand-soft" : "border-border"}`}>
+              // Un clic sullo spazio vuoto della colonna crea un lead in quella fase.
+              onClick={(e) => { const el = e.target as HTMLElement; if (e.currentTarget.contains(el) && !el.closest("article,a,button,select,input")) setAdding(s.id); }}
+              className={`flex max-h-[max(24rem,calc(100dvh-15rem))] min-h-96 w-68 shrink-0 flex-col rounded-card border bg-subtle p-2 transition-colors ${over === s.id && dragging ? "border-brand bg-brand-soft" : "border-border"}`}>
               <header className="mb-2 px-1.5 pt-1">
                 <h3 className="flex items-center gap-2 text-[13px] font-semibold">
                   <span className={`h-2 w-2 shrink-0 rounded-full ${s.kind === "won" ? "bg-success" : s.kind === "lost" ? "bg-muted/50" : "bg-brand/70"}`} />
@@ -154,7 +162,7 @@ export function Kanban({ stages, initial, canPay, today, board: key }: { stages:
                 {sum > 0 && <p className="mt-0.5 pl-4 text-xs text-muted tabular-nums">{formatEuro(sum)}</p>}
               </header>
               {/* Scorrono solo le schede: titolo e totale della colonna restano fermi. */}
-              <div ref={(el) => { if (el) columns.current.set(s.id, el); else columns.current.delete(s.id); }} className="min-h-16 flex-1 space-y-2 overflow-y-auto">
+              <div ref={(el) => { if (el) columns.current.set(s.id, el); else columns.current.delete(s.id); }} className="min-h-16 flex-1 cursor-pointer space-y-2 overflow-y-auto">
                 {col.map((i) => {
                   const late = i.next_due != null && i.next_due < today;
                   const meta = [i.event, i.event_date ? formatDate(i.event_date) : null, i.attendees ? `${i.attendees} pers.` : null].filter(Boolean).join(" · ");
@@ -194,7 +202,11 @@ export function Kanban({ stages, initial, canPay, today, board: key }: { stages:
                     </article>
                   );
                 })}
-                {!col.length && <p className="rounded-control border border-dashed border-border px-3 py-4 text-center text-xs text-muted">{q || dueOnly ? "Nessun risultato" : "Trascina qui"}</p>}
+                {!col.length && (q || dueOnly) && <p className="rounded-control border border-dashed border-border px-3 py-4 text-center text-xs text-muted">Nessun risultato</p>}
+                <button type="button" onClick={() => setAdding(s.id)} aria-label={`${t.sales.newOpp}: ${s.name}`}
+                  className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-control border border-dashed border-border px-3 py-3 text-xs text-muted transition-colors hover:border-foreground/25 hover:bg-hover hover:text-foreground">
+                  <Plus size={13} aria-hidden="true" />{t.sales.newOpp}
+                </button>
               </div>
             </section>
           );
@@ -207,6 +219,7 @@ export function Kanban({ stages, initial, canPay, today, board: key }: { stages:
           <button type="button" className="shrink-0 font-semibold underline underline-offset-2" onClick={() => move(undo.id, undo.from, undefined, true)}>Annulla</button>
         </div>
       )}
+      <NewLeadInStage stageId={adding} stageName={stages.find((s) => s.id === adding)?.name} kind={parseKind(key)} onClose={() => setAdding(null)} />
       <CloseDealDialog target={closing} onClose={() => setClosing(null)}
         onDone={(r) => {
           setItems((cur) => cur.map((i) => (i.id === r.id ? { ...i, stage_id: r.stageId, value_cents: r.totalCents, vat_cents: r.vatCents, total_cents: r.totalCents + Math.max(0, (i.total_cents ?? 0) - (i.value_cents ?? 0)), collected_cents: canPay ? (i.collected_cents ?? 0) + r.collectedCents : null } : i)));

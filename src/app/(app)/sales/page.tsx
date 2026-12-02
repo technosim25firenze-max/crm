@@ -15,7 +15,7 @@ import { EditOpportunityButton, NewOpportunityButton } from "@/components/opport
 import { ActionMenu, menuItemClass } from "@/components/action-menu";
 import { ConfirmButton } from "@/components/forms";
 import { deleteOpportunity, duplicateOpportunity } from "@/lib/actions/sales";
-import { staleness } from "@/lib/staleness";
+import { cardStaleness } from "@/lib/staleness";
 import { leadDueCents, opportunityCollectedCents } from "@/lib/finance";
 import { CollectDueButton } from "@/components/collect-button";
 import { PIPELINE_KIND, parseKind, type OppKind } from "@/lib/pipelines";
@@ -105,7 +105,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       event: humanizeKey(o.event_type), event_date: o.event_date, attendees: o.attendees, stage_id: o.stage_id,
       value_cents: o.agreed_value_cents ?? o.expected_value_cents, vat_cents: o.vat_cents, total_cents: totalOf(o),
       collected_cents: finance && (o.agreed_value_cents ?? 0) > 0 ? opportunityCollectedCents(paysByOpp.get(o.id) ?? [], bk) : null,
-      stale: kindOf[o.stage_id] === "open" ? staleness(o.last_contact_at) : null,
+      stale: cardStaleness(stageList.find((s) => s.id === o.stage_id), o.last_contact_at),
       last_contact_at: o.last_contact_at, last_contact_day: romeDayKey(o.last_contact_at), next_task: task?.title ?? null, next_due: task?.due_date ?? null,
     };
   });
@@ -133,7 +133,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       </div>
       {leadTasks ? (
         <div className="max-w-3xl"><TaskList tasks={leadTasks.tasks} path="/sales" team={leadTasks.team} /></div>
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && view !== "kanban" ? (
         <Card><EmptyState title={t.sales.empty} hint={t.sales.emptyHint} /></Card>
       ) : view === "kanban" ? (
         <Kanban key={kind} board={kind} today={today} stages={stageList} initial={items} canPay={finance} />

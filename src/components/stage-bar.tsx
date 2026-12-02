@@ -26,7 +26,8 @@ export function StageBar({ id, name, stages, current, totalCents, vatCents, canP
   });
   // La barra segna il percorso: fasi superate, fase attuale, fasi da fare. "Non interessato" non segna avanzamento.
   const at = stages.findIndex((s) => s.id === shown);
-  const progressed = stages[at]?.kind !== "lost";
+  // Anche le fasi dopo "Non interessato" (es. "Da riattivare") non sono un avanzamento.
+  const progressed = stages[at]?.kind !== "lost" && !stages.slice(0, Math.max(at, 0)).some((s) => s.kind === "lost");
   return (
     <div className="mb-6">
       <div className="glass rounded-card border border-border shadow-card">

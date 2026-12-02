@@ -4,7 +4,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { romeLocalToUtc } from "@/lib/format";
+import { romeDayKey, romeLocalToUtc } from "@/lib/format";
 import { t } from "@/lib/i18n/it";
 import { DEFAULT_VAT_RATE } from "@/lib/money";
 import { leadDueCents } from "@/lib/finance";
@@ -217,6 +217,33 @@ export async function saveExpense(id: string | null, _: ActionState | null, fd: 
   const { error } = id ? await supabase.from("expenses").update(row).eq("id", id) : await supabase.from("expenses").insert(row);
   if (error) return errorState();
   refreshExpenses(parsed.data.opportunity_id);
+  return { ok: true };
+}
+
+const metaSpendSchema = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, t.validation.date),
+  amount: positiveEuro.refine((v) => v !== undefined, { message: t.validation.required }),
+});
+
+/** Spesa pubblicitaria Meta di un mese: una spesa "Pubblicità" con fornitore Meta (datata fine mese, o oggi se è il mese in corso). */
+export async function addMetaSpend(_: ActionState | null, fd: FormData): Promise<ActionState> {
+  const me = await getProfile();
+  if (!can(me.role, "payments.record")) return errorState(t.common.notAllowed);
+  const parsed = parseForm(metaSpendSchema, fd);
+  if (parsed.fieldErrors) return { fieldErrors: parsed.fieldErrors };
+  const { month, amount } = parsed.data;
+  const today = romeDayKey(new Date());
+  if (month > today.slice(0, 7)) return { fieldErrors: { month: t.validation.date } };
+  const [y, m] = month.split("-").map(Number);
+  const supabase = await createClient();
+  const { data: category } = await supabase.from("expense_categories").select("id").ilike("name", "pubblicità").limit(1).maybeSingle();
+  if (!category) return errorState("Manca la categoria di spesa «Pubblicità».");
+  const { error } = await supabase.from("expenses").insert({
+    spent_on: month === today.slice(0, 7) ? today : new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10),
+    supplier: "Meta", category_id: category.id, description: "Meta Ads", net_cents: amount, vat_cents: 0, payment_status: "paid",
+  });
+  if (error) return errorState();
+  refreshExpenses();
   return { ok: true };
 }
 

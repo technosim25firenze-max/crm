@@ -15,6 +15,16 @@ export function staleness(lastContactAt: string | null | undefined, now: Date = 
   return null;
 }
 
+/** Spostare una scheda in una di queste fasi vuol dire aver contattato il cliente: azzera l'attesa. */
+export const CONTACT_STAGES = ["Chiamato", "Messaggio inviato"];
+
+/** Fasi "in parcheggio": le schede qui non diventano mai gialle né rosse. */
+export const NEVER_STALE_STAGES = ["Da riattivare"];
+
+/** Urgenza di una scheda: solo nelle fasi aperte, escluse quelle in parcheggio. */
+export const cardStaleness = (stage: { name: string; kind: string } | undefined, lastContactAt: string | null | undefined, now?: Date): Staleness =>
+  stage?.kind === "open" && !NEVER_STALE_STAGES.includes(stage.name) ? staleness(lastContactAt, now) : null;
+
 /** Classi della scheda per ogni livello. */
 export const STALE_CARD: Record<NonNullable<Staleness>, string> = {
   warn: "border-warning/30 bg-warning-soft",

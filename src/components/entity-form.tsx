@@ -3,7 +3,9 @@ import { useStickyForm } from "@/components/sticky-form";
 import { DateInput } from "@/components/date-input";
 import { useActionState, useEffect } from "react";
 import Link from "@/components/nav-link";
-import { Field, Input, MoreFields, Select, Textarea } from "@/components/ui";
+import { Field, FieldGroup, FormFooter, FormSection, Input, MoreFields, Select, Textarea } from "@/components/ui";
+import { CompanyPicker } from "@/components/company-picker";
+import { romeDayKey } from "@/lib/format";
 import { SubmitButton } from "@/components/submit-button";
 import { t } from "@/lib/i18n/it";
 import { normalizeSource, SOURCE_CHOICES } from "@/lib/sources";
@@ -23,28 +25,31 @@ export function ContactForm({ action, contact, onDone }: { action: Action; conta
   useEffect(() => { if (state?.ok) onDone?.(); }, [state, onDone]);
   const err = state?.fieldErrors ?? {};
   const v = (k: keyof Contact) => (contact?.[k] as string | null | undefined) ?? "";
+  const today = romeDayKey(new Date());
 
   return (
     <form {...sticky} action={formAction} className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <FormSection title="Contatto">
         <Field label={t.contacts.firstName} error={err.first_name}><Input name="first_name" defaultValue={v("first_name")} autoFocus /></Field>
         <Field label={t.contacts.lastName} error={err.last_name}><Input name="last_name" defaultValue={v("last_name")} /></Field>
         <Field label={t.contacts.phone} error={err.phone}><Input name="phone" type="tel" defaultValue={v("phone")} /></Field>
         <Field label={t.contacts.email} error={err.email}><Input name="email" type="email" defaultValue={v("email")} /></Field>
-      </div>
-      <MoreFields open={!!contact || !!(err.company_name || err.birthday || err.note)}>
-        {!contact && <Field label="Azienda (facoltativa)" error={err.company_name} className="sm:col-span-2"><Input name="company_name" /></Field>}
-        <Field label="Compleanno" error={err.birthday}><DateInput name="birthday" defaultValue={v("birthday")} /></Field>
+        {!contact && <FieldGroup label="Azienda (facoltativa)" className="sm:col-span-2"><CompanyPicker /></FieldGroup>}
+      </FormSection>
+      <FormSection title="Dettagli">
         <Field label={t.contacts.source}>
           <Select name="source" defaultValue={normalizeSource(contact?.source)}>{SOURCE_CHOICES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</Select>
         </Field>
         <Field label={t.contacts.kind}>
           <Select name="kind" defaultValue={contact?.kind ?? "b2c"}>{Object.entries(t.kinds).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
         </Field>
+        {!contact && <Field label="Data di creazione" error={err.created_on}><DateInput name="created_on" defaultValue={today} max={today} /></Field>}
+        {!contact && <Field label="Ultimo contatto (vuoto = creazione)" error={err.last_contact_on}><DateInput name="last_contact_on" max={today} /></Field>}
+        <Field label="Compleanno" error={err.birthday}><DateInput name="birthday" defaultValue={v("birthday")} /></Field>
         <Field label="Preferenze" className="sm:col-span-2"><Textarea name="sim_preferences" rows={2} placeholder="Auto, piste, giorni preferiti, allergie per il catering…" defaultValue={v("sim_preferences")} /></Field>
         {!contact && <Field label={t.contacts.note} error={err.note} className="sm:col-span-2"><Textarea name="note" rows={2} /></Field>}
         {!contact && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="marketing" className="h-4 w-4 accent-brand" />Ha accettato di ricevere offerte (email e WhatsApp)</label>}
-      </MoreFields>
+      </FormSection>
 
       {state?.duplicates && (
         <div className="rounded-control border border-warning/30 bg-warning-soft p-3 text-sm">
@@ -60,9 +65,9 @@ export function ContactForm({ action, contact, onDone }: { action: Action; conta
         </div>
       )}
       <Errors state={state} />
-      <div className="flex justify-end gap-2">
+      <FormFooter>
         <SubmitButton>{state?.duplicates ? t.contacts.createAnyway : t.common.save}</SubmitButton>
-      </div>
+      </FormFooter>
     </form>
   );
 }
@@ -88,7 +93,7 @@ export function CompanyForm({ action, company, onDone }: { action: Action; compa
         <Field label={t.company.website} error={err.website} className="sm:col-span-2"><Input name="website" placeholder="https://" defaultValue={v("website")} /></Field>
       </MoreFields>
       <Errors state={state} />
-      <div className="flex justify-end"><SubmitButton>{t.common.save}</SubmitButton></div>
+      <FormFooter><SubmitButton>{t.common.save}</SubmitButton></FormFooter>
     </form>
   );
 }

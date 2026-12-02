@@ -31,6 +31,29 @@ export const Input = ({ className, ...p }: React.ComponentProps<"input">) => <in
 export const Textarea = ({ className, ...p }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea className={cn(field, "py-2 min-h-20", className)} {...p} />;
 export const Select = ({ className, ...p }: React.SelectHTMLAttributes<HTMLSelectElement>) => <select className={cn(field, "h-10", className)} {...p} />;
 
+/** Come `Field`, per i selettori con pulsanti propri: un <label> girerebbe i clic al primo pulsante, chiudendoli. */
+export function FieldGroup({ label, error, children, className }: { label: string; error?: string; children: React.ReactNode; className?: string }) {
+  return (
+    <div role="group" aria-label={label} className={cn("space-y-1.5", className)}>
+      <span aria-hidden="true" className="block text-[13px] font-medium text-foreground/80">{label}</span>
+      {children}
+      {error && <span className="block text-xs text-brand">{error}</span>}
+    </div>
+  );
+}
+
+/** Sezione con titolo dentro un modulo. */
+export const FormSection = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <section className="space-y-3 border-t border-border pt-4 first:border-0 first:pt-0">
+    <h3 className="text-xs font-semibold uppercase tracking-[0.06em] text-muted">{title}</h3>
+    <div className="grid gap-3 sm:grid-cols-2">{children}</div>
+  </section>
+);
+
+/** Piede di un modulo in finestra: i pulsanti restano visibili mentre si scorre. */
+export const FormFooter = ({ children }: { children: React.ReactNode }) =>
+  <div className="sticky -bottom-6 z-10 -mx-6 -mb-6 flex justify-end gap-2 border-t border-border bg-popover px-6 py-4">{children}</div>;
+
 /** Scelta a "pillole" con radio nascosto. */
 export const chipClass = "inline-flex h-8 cursor-pointer items-center rounded-full border border-border px-3 text-[13px] text-muted transition-colors hover:text-foreground has-checked:border-foreground has-checked:bg-foreground has-checked:text-background has-checked:hover:text-background aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background aria-pressed:hover:text-background has-focus-visible:outline-2 has-focus-visible:outline-brand";
 

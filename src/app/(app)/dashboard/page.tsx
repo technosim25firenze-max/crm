@@ -16,7 +16,7 @@ import { loadFeeSettings } from "@/lib/settings";
 import { growthPercent, lastMonths, periodResult } from "@/lib/finance";
 import { upcomingBirthdays, personalize } from "@/lib/audience";
 import { addDays, relativeDay } from "@/lib/leads";
-import { staleness } from "@/lib/staleness";
+import { cardStaleness } from "@/lib/staleness";
 import { dealTitle, formatDate, formatEuro, monthName, romeDayKey, romeMidnightUtc, romeToday } from "@/lib/format";
 import { CopyButton } from "@/components/copy-button";
 import { CHANNELS, type Channel } from "@/lib/channels";
@@ -53,7 +53,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const [{ data: taskRows }, people, { data: leadRows }, agenda, { data: birthdayRows }] = await Promise.all([
     tasksQuery,
     loadPeople(supabase),
-    supabase.from("opportunities").select("id,name,channel,created_at,last_contact_at,companies(name,phone,email),contacts(display_name,phone,email),pipeline_stages!inner(kind,position),tasks(due_date,done_at)")
+    supabase.from("opportunities").select("id,name,channel,created_at,last_contact_at,companies(name,phone,email),contacts(display_name,phone,email),pipeline_stages!inner(name,kind,position),tasks(due_date,done_at)")
       .eq("kind", "event").eq("pipeline_stages.kind", "open").order("created_at", { ascending: false }).limit(500),
     loadAgenda(supabase, { from: romeMidnightUtc(td.y, td.m, td.d), toDay: addDays(today, 7) }),
     supabase.from("contacts").select("id,display_name,first_name,phone,email,birthday").is("archived_at", null).eq("do_not_contact", false).not("birthday", "is", null).limit(5000),
@@ -72,9 +72,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   // Da sentire: nuovi (prima fase) o fermi, senza un'attività programmata nel futuro.
   type Party = { name?: string; display_name?: string; phone: string | null; email: string | null };
   const leads = (leadRows ?? []).flatMap((o) => {
-    const stage = o.pipeline_stages as unknown as { position: number };
+    const stage = o.pipeline_stages as unknown as { name: string; kind: string; position: number };
     const planned = (o.tasks as unknown as { due_date: string | null; done_at: string | null }[]).some((x) => !x.done_at && (!x.due_date || x.due_date >= today));
-    const isNew = stage.position === 1, stale = staleness(o.last_contact_at);
+    const isNew = stage.position === 1, stale = cardStaleness(stage, o.last_contact_at);
     if (planned || (!isNew && !stale)) return [];
     const c = o.contacts as unknown as Party | null, co = o.companies as unknown as Party | null;
     return [{ id: o.id, title: dealTitle(co?.name, c?.display_name, o.name), phone: c?.phone ?? co?.phone, email: c?.email ?? co?.email, isNew, stale, channel: o.channel as Channel | null,

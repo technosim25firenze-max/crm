@@ -5,7 +5,7 @@ import { useActionState, useEffect, useOptimistic, useState, useTransition } fro
 import * as Dialog from "@radix-ui/react-dialog";
 import { Check } from "lucide-react";
 import { Modal } from "@/components/ui/dialog";
-import { Field, Input, Select } from "@/components/ui";
+import { Field, Input, Select, FieldGroup } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { ContactPicker } from "@/components/contact-picker";
 import { createTask, toggleTask, updateTask } from "@/lib/actions/sales";
@@ -36,7 +36,7 @@ function Form({ team, me, task, path, onDone }: { team: Team; me?: string; task?
   return (
     <form {...sticky} action={action} className="space-y-4">
       <Fields team={team} task={task} me={me} errors={state?.fieldErrors ?? {}} />
-      {!task && <Field label="Cliente (facoltativo)"><ContactPicker /></Field>}
+      {!task && <FieldGroup label="Cliente (facoltativo)"><ContactPicker /></FieldGroup>}
       {state?.error && <p role="alert" className="text-sm text-brand">{state.error}</p>}
       <div className="flex justify-end"><SubmitButton>{t.common.save}</SubmitButton></div>
     </form>

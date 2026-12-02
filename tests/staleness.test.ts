@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { staleness } from "@/lib/staleness";
+import { cardStaleness, staleness } from "@/lib/staleness";
 import { buildThread } from "@/lib/thread";
 
 const now = new Date("2026-11-26T12:00:00Z");
@@ -16,6 +16,10 @@ describe("scheda ferma", () => {
     expect(staleness("2026-11-19T22:30:00Z", now)).toBe("late"); // 19/11 23:30 a Roma → 7 giorni di calendario fa
     expect(staleness("2026-11-20T10:00:00Z", now)).toBe("warn");
     expect(staleness(ago(24 * 9), now)).toBe("late");
+  });
+  it("\"Da riattivare\" non si colora mai", () => {
+    expect(cardStaleness({ name: "Da riattivare", kind: "open" }, ago(24 * 30), now)).toBeNull();
+    expect(cardStaleness({ name: "Follow-up", kind: "open" }, ago(24 * 30), now)).toBe("late");
   });
   it("senza data non colora", () => expect(staleness(null, now)).toBeNull());
 });
